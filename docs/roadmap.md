@@ -20,6 +20,16 @@ What's planned next, roughly in order. Each item gets a spec in `specs/` before 
 - New avatars for the streamer and the co-host.
 - A short clip at the top of the README showing it on stream.
 
+## Ideas from related projects
+
+See `docs/related-projects.md`.
+
+- Stream the voice: start speaking the first sentence while the rest is generated.
+- Smart turn detection instead of a fixed pause.
+- Clip markers: save OBS's replay buffer on high-emotion key moments.
+- Let the end-of-stream memory call mark old memories as outdated.
+- Keyword-triggered memories.
+
 ## Later
 
 - Reading Twitch chat.

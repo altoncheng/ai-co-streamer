@@ -15,7 +15,7 @@ game screen → screenshot every 10 s → Haiku ──┤ "[screen] boss at half
 
 It's comfortable with silence: it speaks when it has a question, an idea, a joke or something worth noticing, always answers when you talk to it, and stops mid-sentence when you start talking.
 
-Why it's built this way (model choice, cost, privacy): [docs/design-notes.md](docs/design-notes.md). What makes it good company: [docs/conversation.md](docs/conversation.md).
+Why it's built this way (model choice, cost, privacy): [docs/design-notes.md](docs/design-notes.md). What makes it good company: [docs/conversation.md](docs/conversation.md). Similar projects and what was borrowed: [docs/related-projects.md](docs/related-projects.md).
 
 ## Requirements
 

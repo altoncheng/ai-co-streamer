@@ -24,10 +24,16 @@ What's planned next, roughly in order. Each item gets a spec in `specs/` before 
 
 See `docs/related-projects.md`.
 
-- Stream the voice: start speaking the first sentence while the rest is generated.
+Built (need live testing):
+
+- **Streamed voice:** starts speaking the first sentence while the rest is written. `specs/streamed-voice.md`.
+- **Clip it:** "clip that" saves OBS's replay buffer. `specs/clip-markers.md`.
+- **Outdated memories:** the end-of-stream call can mark old memories as no longer true. `specs/outdated-memories.md`.
+
+Not yet:
+
 - Smart turn detection instead of a fixed pause.
-- Clip markers: save OBS's replay buffer on high-emotion key moments.
-- Let the end-of-stream memory call mark old memories as outdated.
+- Automatic clips on high-excitement moments (needs live excitement detection; pairs with expressive voice).
 - Keyword-triggered memories.
 
 ## Later

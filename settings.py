@@ -57,6 +57,7 @@ VOICE = "en-GB-RyanNeural"   # friendly British guy; edge-tts voice; `edge-tts -
 VOICE_RATE = "+5%"
 VOICE_PITCH = "+0Hz"
 VOICE_VOLUME = 1.0
+STREAM_VOICE = True            # start speaking the first sentence while the rest is written
 # Where its voice plays. Part of each device name; None = default speakers.
 # Windows example: ["CABLE Input", "Headphones"] -> OBS + avatar via the cable, you in headphones.
 OUTPUT_DEVICES = None
@@ -66,6 +67,8 @@ HEADPHONES = True   # True: mic stays live while it talks, and you can interrupt
 # --- OBS ------------------------------------------------------------------
 CAPTION_FILE = "captions.txt"  # Text source -> "Read from file"
 CAPTION_HOLD_SECONDS = 6
+# Say one of these (or type c) to save OBS's replay buffer as a clip. [] = off.
+CLIP_PHRASES = ["clip that", "clip it"]
 
 # --- Memory -----------------------------------------------------------------
 # How much it remembers, and so what it costs. "light" (cheapest), "normal" or "rich".

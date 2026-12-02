@@ -179,11 +179,55 @@ def split_sentences(text: str) -> list[str]:
 
 def trim_reply(text: str, max_sentences: int, name: str = "") -> str:
     """Strip echoed labels and quotes, then keep at most N sentences."""
+    return " ".join(split_sentences(strip_labels(text, name))[:max_sentences])
+
+
+def strip_labels(text: str, name: str = "") -> str:
+    """Remove a "[you said]" / "Name:" label and quotes the model sometimes echoes."""
     text = text.strip()
     for label in (SELF.strip(), SCREEN.strip()):
         if text.startswith(label):
             text = text[len(label):].strip()
     if name and text.lower().startswith(name.lower() + ":"):
         text = text[len(name) + 1:].strip()
-    text = text.strip('"“”').strip()
-    return " ".join(split_sentences(text)[:max_sentences])
+    return text.strip('"“”').strip()
+
+
+# A sentence ends at . ! or ? (plus closing quotes/brackets) followed by whitespace.
+_SENTENCE_END = re.compile(r"[.!?]+[\"”')\]]*\s+")
+
+
+class SentenceStream:
+    """Turns a reply streamed in pieces into whole sentences as soon as each one ends,
+    so the voice can start on the first while the rest is still being written."""
+
+    def __init__(self, max_sentences: int, name: str = ""):
+        self.max_sentences = max_sentences
+        self.name = name
+        self.count = 0
+        self._buffer = ""
+
+    @property
+    def done(self) -> bool:
+        return self.count >= self.max_sentences
+
+    def feed(self, delta: str) -> list[str]:
+        self._buffer += delta
+        out = []
+        while not self.done and (end := _SENTENCE_END.search(self._buffer)):
+            sentence, self._buffer = self._buffer[:end.end()], self._buffer[end.end():]
+            out += self._emit(sentence)
+        return out
+
+    def flush(self) -> list[str]:
+        rest, self._buffer = self._buffer, ""
+        return [] if self.done else self._emit(rest)
+
+    def _emit(self, sentence: str) -> list[str]:
+        if self.count == 0:
+            sentence = strip_labels(sentence, self.name)  # echoed labels come first
+        sentence = sentence.strip().strip('"“”').strip()
+        if not sentence:
+            return []
+        self.count += 1
+        return [sentence]

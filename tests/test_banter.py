@@ -1,4 +1,4 @@
-from cohost.banter import BanterPolicy, SpendTracker, Transcript, trim_reply
+from cohost.banter import BanterPolicy, SentenceStream, SpendTracker, Transcript, trim_reply
 
 # --- Transcript ---------------------------------------------------------
 
@@ -186,3 +186,40 @@ def test_cues_offer_pass_except_direct():
     from cohost.banter import CUES
     assert "(pass)" in CUES["reply"] and "(pass)" in CUES["idle"]
     assert "(pass)" not in CUES["direct"]
+
+
+# --- streamed voice (specs/streamed-voice.md) -------------------------------------
+
+def _feed_all(stream, deltas):
+    out = []
+    for d in deltas:
+        out += stream.feed(d)
+    return out + stream.flush()
+
+
+def test_sentence_stream_emits_each_sentence_as_it_ends():
+    s = SentenceStream(3)
+    assert s.feed("Bold str") == []
+    assert s.feed("ategy. Histor") == ["Bold strategy."]
+    assert s.feed("ically terrible!") == []  # might continue: wait for the next char
+    assert s.feed(" But") == ["Historically terrible!"]
+    assert s.flush() == ["But"]
+
+
+def test_sentence_stream_does_not_split_numbers_or_ellipsis_mid_thought():
+    s = SentenceStream(3)
+    assert _feed_all(s, ["That's 3", ".5 seconds", "...really? Wow."]) == [
+        "That's 3.5 seconds...really?", "Wow."]
+
+
+def test_sentence_stream_strips_labels_from_first_sentence():
+    s = SentenceStream(3, name="Gremlin")
+    assert _feed_all(s, ['Gremlin: "Nice', ' jump." Ha.']) == ["Nice jump.", "Ha."]
+    s = SentenceStream(3)
+    assert _feed_all(s, ["[you said] Again? Really."]) == ["Again?", "Really."]
+
+
+def test_sentence_stream_caps_sentences():
+    s = SentenceStream(2)
+    assert _feed_all(s, ["One. Two. Three. Four."]) == ["One.", "Two."]
+    assert s.done

@@ -4,10 +4,19 @@ from __future__ import annotations
 
 import base64
 import random
+from collections.abc import Iterator
 
 import anthropic
 
-from .banter import CUES, SpendTracker, build_line_prompt, is_pass, trim_reply
+from .banter import (
+    CUES,
+    SentenceStream,
+    SpendTracker,
+    build_line_prompt,
+    is_pass,
+    split_sentences,
+    trim_reply,
+)
 from .game import build_system
 
 EYES_PROMPT = (
@@ -50,7 +59,11 @@ opinions, and big moments, but only if they're not already in the saved memories
 given. Those are already kept; don't repeat them.
 - Only record stream-safe material: no health, family details, addresses, money, \
 relationships, or names of private people. If unsure, leave it out.
-- At most 8 lines. Reply with only the lines."""
+- At most 8 lines.
+- If this stream made a saved memory no longer true (he changed his mind, finished a goal, \
+kept or broke a promise, dropped a nickname), also add a line `outdated: <that saved \
+memory's text, copied exactly>`. Only when it's clearly no longer true.
+Reply with only the lines."""
 
 REFLECT_PROMPT = """You keep the long-term memory of a live-stream AI co-host called {name}. \
 Read these memories from past streams and write up to 3 insights: patterns in how he plays, \
@@ -118,6 +131,47 @@ class Brain:
             return None
         return trim_reply(text, self.max_sentences, name=self.name) or None
 
+    def line_stream(self, transcript: str, cue: str, earlier: str = "",
+                    moments: str = "") -> Iterator[str]:
+        """Like next_line, but yields each sentence as soon as it's written, so the voice can
+        start early. Yields nothing to stay quiet. specs/streamed-voice.md"""
+        if not self.model.startswith("claude-haiku"):
+            # Other models go through the fallback beta, which isn't streamed here.
+            line = self.next_line(transcript, cue, earlier, moments)
+            yield from split_sentences(line or "")
+            return
+        kwargs = self._kwargs(
+            self.model,
+            system=[{"type": "text", "text": self.system, "cache_control": {"type": "ephemeral"}}],
+            content=build_line_prompt(earlier, moments, transcript, CUES[cue]))
+        sentences = SentenceStream(self.max_sentences, name=self.name)
+        quiet = False  # passed: keep reading (so the cost is counted) but say nothing
+        first = True
+        try:
+            with self.client.messages.stream(**kwargs) as stream:
+                for delta in stream.text_stream:
+                    for sentence in sentences.feed(delta):
+                        if first:
+                            first = False
+                            quiet = is_pass(sentence)
+                        if not quiet:
+                            yield sentence
+                for sentence in sentences.flush():
+                    if first:
+                        first = False
+                        quiet = is_pass(sentence)
+                    if not quiet:
+                        yield sentence
+                response = stream.get_final_message()
+        except anthropic.APIError as e:
+            print(f"  [brain] {_describe(e)}; skipping")
+            return
+        if self._count(response) is None:
+            print("  [brain] reply was refused partway; rest dropped")
+            return
+        if (first or quiet) and cue != "direct":
+            self.passes += 1
+
     def describe_screen(self, jpeg: bytes, previous: str) -> str | None:
         """One line about the screenshot, or None if nothing changed / error."""
         content = [
@@ -177,15 +231,19 @@ class Brain:
                               max_tokens=6000, effort="medium", timeout=60.0)
         return _text(response)
 
-    def _call(self, model: str, system, content, max_tokens: int = 1500,
-              effort: str | None = None, timeout: float | None = None):
-        kwargs = {
+    def _kwargs(self, model: str, system, content, max_tokens: int = 1500,
+                effort: str | None = None) -> dict:
+        return {
             "model": model,
             "max_tokens": max_tokens,  # room for brief thinking; replies themselves are short
             "output_config": {"effort": effort or self.effort},
             "system": system,
             "messages": [{"role": "user", "content": content}],
         }
+
+    def _call(self, model: str, system, content, max_tokens: int = 1500,
+              effort: str | None = None, timeout: float | None = None):
+        kwargs = self._kwargs(model, system, content, max_tokens, effort)
         try:
             client = self.client.with_options(timeout=timeout) if timeout else self.client
             if model.startswith("claude-haiku"):
@@ -195,16 +253,13 @@ class Brain:
                 response = client.beta.messages.create(
                     **kwargs, betas=["server-side-fallback-2026-07-01"], fallbacks="default",
                 )
-        except anthropic.RateLimitError:
-            print("  [brain] rate limited; skipping")
+        except anthropic.APIError as e:
+            print(f"  [brain] {_describe(e)}; skipping")
             return None
-        except anthropic.APIStatusError as e:
-            print(f"  [brain] API error {e.status_code}: {e.message}")
-            return None
-        except anthropic.APIConnectionError:
-            print("  [brain] can't reach the API; skipping")
-            return None
+        return self._count(response)
 
+    def _count(self, response):
+        """Add the call's cost to the spend; None if it was refused."""
         u = response.usage
         self.spend.add(
             input_tokens=u.input_tokens,
@@ -215,6 +270,16 @@ class Brain:
         if response.stop_reason == "refusal":
             return None
         return response
+
+
+def _describe(e: anthropic.APIError) -> str:
+    if isinstance(e, anthropic.RateLimitError):
+        return "rate limited"
+    if isinstance(e, anthropic.APIStatusError):
+        return f"API error {e.status_code}: {e.message}"
+    if isinstance(e, anthropic.APIConnectionError):
+        return "can't reach the API"
+    return f"API error ({type(e).__name__})"
 
 
 def _text(response) -> str | None:
@@ -250,6 +315,10 @@ class FakeBrain:
             self.passes += 1  # stays quiet sometimes, like the real one
             return None
         return random.choice(self.LINES)
+
+    def line_stream(self, transcript: str, cue: str, earlier: str = "",
+                    moments: str = "") -> Iterator[str]:
+        yield from split_sentences(self.next_line(transcript, cue) or "")
 
     def summarize(self, *args, **kwargs) -> str | None:
         return None

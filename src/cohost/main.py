@@ -19,6 +19,7 @@ import settings
 
 from .banter import BanterPolicy, SpendTracker, Transcript
 from .brain import Brain, FakeBrain
+from .clips import heard_clip, save_replay
 from .ears import Ears, Transcriber
 from .eyes import Eyes, make_grab
 from .game import detect_game, obs_connect, pick_game, slug
@@ -31,6 +32,7 @@ from .memstore import (
     format_line,
     migrate,
     parse_lines,
+    parse_outdated,
     parse_summary,
     render,
     select,
@@ -43,6 +45,7 @@ HELP = """
   Keys (type in this window, then press Enter):
     Enter   make it say something now
     m       mute / unmute it (also pauses screenshots)
+    c       clip the last moments (OBS replay buffer; or say "clip that")
     s       show spending
     q       quit
 """
@@ -88,9 +91,8 @@ def main() -> None:
     backups = ROOT / "memory_backups"
     store = open_memories(ROOT / settings.MEMORY_FILE, backups, today)
 
-    current_game = pick_game(settings.GAME, detect_game(
-        settings.OBS_GAME_SOURCE,
-        obs_connect(settings.OBS_HOST, settings.OBS_PORT, os.environ.get("OBS_PASSWORD", ""))))
+    obs = obs_connect(settings.OBS_HOST, settings.OBS_PORT, os.environ.get("OBS_PASSWORD", ""))
+    current_game = pick_game(settings.GAME, detect_game(settings.OBS_GAME_SOURCE, obs))
     game_notes = None
     if current_game:
         game_notes = LongTermMemory(ROOT / settings.GAME_NOTES_DIR / f"{slug(current_game)}.md",
@@ -160,33 +162,57 @@ def main() -> None:
     speaker: threading.Thread | None = None
 
     def talk(cue: str) -> None:
-        """Runs in its own thread: think, then speak."""
+        """Runs in its own thread: think, then speak (sentence by sentence when streaming)."""
         if spend.over_cap:
             print(f"  [cap] spending cap ${spend.cap_dollars:.2f} reached; staying quiet")
             return
         started = time.time()
         passes = brain.passes
-        line = brain.next_line(transcript.text(started) or "(nothing yet)", cue,
-                               earlier=summary.text, moments=moments.render())
-        if brain.passes > passes:
-            write_log(f"{settings.NAME}: (stayed quiet)")
-        if not line or policy.muted:
-            return
-        if settings.HEADPHONES and ears.talking.is_set():
-            return  # you started talking while it was thinking; let you go
-        think = time.time() - started
-        policy.mark_replied(time.time())
-        print(f"  {settings.NAME}: {line}   ({think:.1f}s, ${spend.spent:.3f})")
-        caption.show(line)
-        if not settings.HEADPHONES:
-            ears.deaf.set()
+        said: list[str] = []
+        first_word = 0.0
+
+        def on_sentence(sentence: str) -> bool:
+            nonlocal first_word
+            if not said:
+                if policy.muted or (settings.HEADPHONES and ears.talking.is_set()):
+                    return False  # muted, or you started talking while it was thinking
+                first_word = time.time() - started
+                policy.mark_replied(time.time())
+                if not settings.HEADPHONES:
+                    ears.deaf.set()
+                print(f"  {settings.NAME}: {sentence}   ({first_word:.1f}s to first word, "
+                      f"${spend.spent:.3f})")
+            else:
+                print(f"    {sentence}")
+            said.append(sentence)
+            caption.show(" ".join(said))
+            return True
+
+        args = (transcript.text(started) or "(nothing yet)", cue)
+        kwargs = {"earlier": summary.text, "moments": moments.render()}
+        if settings.STREAM_VOICE:
+            sentences = brain.line_stream(*args, **kwargs)
+        else:
+            line = brain.next_line(*args, **kwargs)
+            sentences = [line] if line else []
         try:
-            finished = mouth.say(line, stop_speaking)
+            finished = mouth.say(sentences, stop_speaking, on_sentence)
         finally:
             ears.deaf.clear()
+        if brain.passes > passes:
+            write_log(f"{settings.NAME}: (stayed quiet)")
+        if not said:
+            return
+        line = " ".join(said)
         transcript.add_cohost(line if finished else line + " (he cut you off)", time.time())
         write_log(f"{settings.NAME}: {line}" + ("" if finished else " [cut off]"))
         caption.clear_later()
+
+    def clip() -> None:
+        """Runs in its own thread: OBS can take a moment to answer."""
+        ok, message = save_replay(obs)
+        print(f"  [clip] {message}")
+        write_log(f"[clip] {'saved' if ok else message}")
 
     def start_talking(cue: str) -> None:
         nonlocal speaker
@@ -215,6 +241,8 @@ def main() -> None:
                 if policy.muted:
                     hush.set()
                 print(f"  [{'muted' if policy.muted else 'unmuted'}]")
+            elif key == "c":
+                threading.Thread(target=clip, daemon=True).start()
             elif key == "s":
                 print(f"  [spend] ${spend.spent:.3f} over {spend.calls} calls "
                       f"(cap ${spend.cap_dollars:.2f}); stayed quiet {brain.passes} times")
@@ -232,6 +260,8 @@ def main() -> None:
                     print(f"  you: {text}")
                     write_log(f"you: {text}")
                     transcript.add(text, last_heard)
+                    if heard_clip(text, settings.CLIP_PHRASES):
+                        threading.Thread(target=clip, daemon=True).start()
                     pending = f"{pending} {text}".strip()
 
             if busy or ears.talking.is_set() or not ears.utterances.empty():
@@ -259,9 +289,11 @@ def main() -> None:
         raw = brain.remember(render(loaded + promoted), summary.text, moments.render(),
                              recent, today)
         new = date_and_tag(promoted + parse_lines(raw), today, current_game)
+        gone = store.mark_outdated(parse_outdated(raw))
         added = store.add(new, stamp=stamp)
-        print(f"  [memory] {added} new, {len(new) - added} merged into existing "
-              f"({len(store.memories)} total); old version in memory_backups/")
+        print(f"  [memory] {added} new, {len(new) - added} merged into existing, "
+              f"{gone} marked outdated ({len(store.memories)} total); "
+              "old version in memory_backups/")
         every = settings.REFLECT_EVERY_STREAMS
         if every and any(m.kind == "stream" for m in new) and store.stream_count() % every == 0:
             print("  [memory] reflecting on recent streams...")

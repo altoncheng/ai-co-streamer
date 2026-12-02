@@ -10,6 +10,7 @@ from cohost.memstore import (
     format_line,
     migrate,
     parse_line,
+    parse_outdated,
     parse_summary,
     score,
     select,
@@ -178,3 +179,67 @@ def test_migrate_splits_sections():
     assert by_text["2026-11-30: Long FFT stream."].kind == "stream"
     assert by_text["2026-11-30: Long FFT stream."].date == "2026-11-30"
     assert not any(t.startswith("(Add") for t in by_text)
+
+
+# --- outdated memories (specs/outdated-memories.md) ------------------------------
+
+def test_outdated_round_trip_and_never_selected():
+    m = parse_line("- 2026-11-01 · promise · imp 9 · emo 9 · outdated · Will beat the boss.")
+    assert m.outdated and m.text == "Will beat the boss."
+    assert parse_line(format_line(m)) == m
+    fresh = Memory("Likes archers.", imp=1, emo=1)
+    assert select([m, fresh], 500, TODAY, None, 30) == [fresh]
+
+
+def test_outdated_lines_are_read_from_reply():
+    raw = ("- 2026-12-02 · stream · imp 4 · emo 4 · Played FFT.\n"
+           "outdated: Will beat the boss before Friday.\n"
+           "- Outdated: (2026-11-01, FFT) Hates the knight.\n")
+    assert parse_outdated(raw) == ["Will beat the boss before Friday.", "Hates the knight."]
+    assert parse_outdated(None) == []
+
+
+def _store(tmp_path, *lines):
+    path = tmp_path / "memories.md"
+    path.write_text("# Memories\n" + "\n".join(lines) + "\n", encoding="utf-8")
+    return MemoryStore(path, tmp_path / "backups")
+
+
+def test_outdated_marks_closest_match_only(tmp_path):
+    store = _store(tmp_path,
+                   "- 2026-11-01 · promise · imp 6 · emo 4 · Will beat the boss before Friday.",
+                   "- 2026-11-01 · preference · imp 6 · emo 4 · pinned · Hates the knight class.",
+                   "- 2026-11-01 · joke · imp 5 · emo 6 · Calls the healer Nurse Steve.")
+    gone = store.mark_outdated(["will beat the boss before friday",
+                                "Hates the knight class.",
+                                "Something that was never said."])
+    assert gone == 1
+    by_text = {m.text: m for m in store.memories}
+    assert by_text["Will beat the boss before Friday."].outdated
+    assert not by_text["Hates the knight class."].outdated  # pinned: the streamer's
+    assert not by_text["Calls the healer Nurse Steve."].outdated
+    assert store.mark_outdated(["Will beat the boss before Friday."]) == 0  # already
+
+
+def test_outdated_alone_still_saves_with_backup(tmp_path):
+    store = _store(tmp_path, "- 2026-11-01 · joke · imp 5 · emo 6 · Calls the healer Nurse Steve.")
+    store.mark_outdated(["Calls the healer Nurse Steve."])
+    assert store.add([], stamp="x") == 0
+    assert "outdated" in store.path.read_text(encoding="utf-8")
+    assert (tmp_path / "backups" / "memories_x.md").exists()
+
+
+def test_repeating_an_outdated_memory_revives_it(tmp_path):
+    store = _store(tmp_path,
+                   "- 2026-11-01 · joke · imp 5 · emo 6 · outdated · Calls the healer Nurse Steve.")
+    store.add([Memory("Calls the healer Nurse Steve.", kind="joke", date="2026-12-02")], stamp="y")
+    assert not store.memories[0].outdated
+
+
+def test_opposite_of_just_outdated_memory_is_added_not_merged(tmp_path):
+    store = _store(tmp_path, "- 2026-11-01 · preference · imp 6 · emo 4 · He hates the bow build.")
+    assert store.mark_outdated(["He hates the bow build."]) == 1
+    assert store.add([Memory("He loves the bow build.", kind="preference")], stamp="z") == 1
+    by_text = {m.text: m for m in store.memories}
+    assert by_text["He hates the bow build."].outdated
+    assert not by_text["He loves the bow build."].outdated

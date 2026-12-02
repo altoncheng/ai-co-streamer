@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import asyncio
 import io
+import queue
 import threading
+from collections.abc import Callable, Iterable
 
 import av
 import edge_tts
@@ -24,15 +26,43 @@ class Mouth:
         names = output_devices or [None]
         self.devices = [find_device(n, "output") for n in names]
 
-    def say(self, text: str, stop) -> bool:
-        """Speak `text`. Returns False if `stop` cut it off partway.
+    def say(self, sentences: Iterable[str], stop, on_sentence: Callable[[str], bool]) -> bool:
+        """Speak sentences as they arrive: the next one is voiced while the current one plays.
+        `on_sentence` runs just before each one plays; returning False drops the rest.
+        Returns False if `stop` cut it off partway. specs/streamed-voice.md
 
-        One voice request per line: lines are 1-2 sentences, and each request costs
-        ~1-2 s of network time, so splitting by sentence would leave gaps."""
-        audio = self._synth(text)
-        if audio is None or stop.is_set():
-            return False
-        return self._play(audio, stop)
+        A plain list of one line works too (one voice request, no streaming)."""
+        ready: queue.Queue[tuple[str, np.ndarray] | None] = queue.Queue()
+        dropped = threading.Event()      # say nothing more
+        interrupted = threading.Event()  # `stop` was seen, even if it has cleared since
+
+        def halted() -> bool:
+            if stop.is_set():
+                interrupted.set()  # talking over it between sentences ends the line
+                dropped.set()
+            return dropped.is_set()
+
+        def voice() -> None:
+            try:
+                for sentence in sentences:  # read to the end even when stopped: cost counting
+                    if halted():
+                        continue
+                    audio = self._synth(sentence)
+                    if audio is not None:
+                        ready.put((sentence, audio))
+            finally:
+                ready.put(None)
+
+        threading.Thread(target=voice, daemon=True).start()
+        # Wait for the reply to be fully read, so its cost is counted before the next one.
+        while (item := ready.get()) is not None:
+            if halted():
+                continue
+            sentence, audio = item
+            if not on_sentence(sentence) or not self._play(audio, stop):
+                halted()
+                dropped.set()
+        return not interrupted.is_set()
 
     def _synth(self, text: str) -> np.ndarray | None:
         try:

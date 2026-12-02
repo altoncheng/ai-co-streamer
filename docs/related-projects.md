@@ -39,10 +39,10 @@ Critiques of companion apps are consistent: sycophancy (validating instead of be
 
 ## Worth borrowing
 
-1. **Stream the voice** (kimjammer/Neuro). Start speaking the first sentence while the rest is still being generated. The quickest cut to reply delay.
+1. **Stream the voice** (kimjammer/Neuro). *Built: `specs/streamed-voice.md`.* Start speaking the first sentence while the rest is still being generated. The quickest cut to reply delay.
 2. **Smart turn detection** (Pipecat / LiveKit). Fewer replies that jump in mid-thought, without making the fixed pause longer for everyone.
-3. **Clip markers** (Streamlabs' producer role). When a key moment has high emotion, save OBS's replay buffer through obs-websocket, so the best moments are already clipped after the stream.
-4. **Let memories be outdated** (Replika's stale-fact problem). Append-only memory has the same risk: the end-of-stream call should be able to mark an old memory as no longer true.
+3. **Clip markers** (Streamlabs' producer role). *Built as a voice command for now: `specs/clip-markers.md`.* When a key moment has high emotion, save OBS's replay buffer through obs-websocket, so the best moments are already clipped after the stream.
+4. **Let memories be outdated** (Replika's stale-fact problem). *Built: `specs/outdated-memories.md`.* Append-only memory has the same risk: the end-of-stream call should be able to mark an old memory as no longer true.
 5. **Expressive tags for voice** (ElevenLabs, Orpheus). The model already writes the line; it can also tag the delivery. Fits the expressive-voice roadmap item; cloud cost vs. local VRAM is the decision.
 6. **Keyword-triggered memories** (SillyTavern lorebooks). Later: pull in a memory when its game, character or nickname comes up, instead of only at startup.
 

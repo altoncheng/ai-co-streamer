@@ -60,10 +60,13 @@ Double-click `run.bat`. Stay quiet for a second while it measures room noise, th
 |---|---|
 | Enter | make it say something now |
 | `m` | mute / unmute (also pauses screenshots) |
+| `c` | save a clip (same as saying "clip that") |
 | `s` | show spending so far |
 | `q` | quit |
 
 Saying "Gremlin" makes it answer right away.
+
+**Clips:** say "clip that" (or type `c`) and OBS saves its replay buffer, the last minute or so of the stream, to your recordings folder. Turn the replay buffer on once in OBS > Settings > Output > Replay Buffer, and press Start Replay Buffer before streaming. Each clip is marked `[clip]` in the session log.
 
 **Wear headphones.** With `HEADPHONES = True` it keeps listening while it talks, so you can interrupt it. On speakers it would hear itself. Set `HEADPHONES = False` if you must use speakers.
 
@@ -74,7 +77,7 @@ Saying "Gremlin" makes it answer right away.
 - **During the stream:** it remembers the last few minutes word for word. Every 4 minutes, older talk is folded into an "earlier this stream" summary, and **key moments** (decisions, deaths, wins, promises, big reactions) are pulled out and kept word for word all stream. So a choice you made an hour ago doesn't get lost.
 - **Between streams:** `memories.md` holds one memory per line, each labeled with a type and two scores: how much it will matter (importance) and how strongly you reacted (emotion). At the start of a stream it loads the best ones: important, emotional, recent, and about the game you're playing. The rest stay in the file, never thrown away.
 - **When you quit with `q` or Ctrl+C**, the important key moments are saved, plus a few more memories (jokes, promises, preferences) and a one-line note about the stream. Similar memories are merged instead of repeated. Every 5 streams it also writes a few *insights*: patterns like "rushes bosses without healing". Closing the window skips all of this.
-- **`memories.md` is yours to edit.** Delete anything wrong or anything you don't want said on stream, change scores, or add `pinned` to a line so it's always loaded. Every save backs up the old file to `memory_backups/`. If you have a `memory.md` from an older version, it's converted on first run (and kept).
+- **`memories.md` is yours to edit.** Delete anything wrong or anything you don't want said on stream, change scores, or add `pinned` to a line so it's always loaded. When a stream makes a memory no longer true (you changed your mind, finished a goal), it's labeled `outdated`: kept for history but never loaded. Pinned lines are never marked outdated. Every save backs up the old file to `memory_backups/`. If you have a `memory.md` from an older version, it's converted on first run (and kept).
 - **Memory size:** `MEMORY_SIZE` in your settings is `"light"` (default, cheapest), `"normal"` or `"rich"`. Bigger keeps more minutes word for word, a longer summary, more key moments and more long-term memories, for a few cents more per stream. See `specs/memory-v3.md` for the numbers.
 - It's told to record only stream-safe things (no health, family, money, addresses, private names).
 - **Per game:** at startup it reads which game you're playing from OBS's game capture (or `GAME` in `settings_local.py`) and loads `games/<game>.md`: where you are, your party/choices, what you're stuck on, and whether you want tips. On quit it updates that file too. Edit it by hand any time, e.g. write "okay with small tips" under *Hints*.
@@ -91,6 +94,8 @@ Defaults are in `settings.py`. Put your own values in `settings_local.py` so the
 | `IDLE_TALK_SECONDS` | how long you can be quiet before it may comment on the game |
 | `PAUSE_SECONDS` | how long you pause before it answers. Lower is snappier but it may jump in mid-thought |
 | `EYES_EVERY_SECONDS`, `SCREEN_MAX_WIDTH` | how often and how sharply it sees the game |
+| `STREAM_VOICE` | `True`: starts speaking the first sentence while the rest is still being written |
+| `CLIP_PHRASES` | what you say to save a clip; `[]` turns it off |
 | `MODEL` | `claude-opus-5-5` is wittier, slower, ~20-40x the cost |
 | `SPEND_CAP_DOLLARS` | hard stop per session (default $1) |
 
@@ -98,17 +103,17 @@ The personality lives in `persona.md`, made from `persona.example.md` on first r
 
 ## What stays on your computer
 
-These are gitignored and never go to GitHub: `.env` (keys), `settings_local.py`, `persona.md`, `memory.md`, `games/`, `logs/`, `memory_backups/`. Each has a committed starting point (`.env.example`, `settings_local.example.py`, `persona.example.md`, `memory.example.md`). They don't sync between computers either; copy them by hand if you want the same personality on both.
+These are gitignored and never go to GitHub: `.env` (keys), `settings_local.py`, `persona.md`, `memories.md`, `games/`, `logs/`, `memory_backups/`. Each has a committed starting point (`.env.example`, `settings_local.example.py`, `persona.example.md`, `memories.example.md`). They don't sync between computers either; copy them by hand if you want the same personality on both.
 
 ## Cost and speed
 
 - **Prices** (Claude Haiku 5.5, checked 2026-12-01): $0.10 per million input tokens, $0.50 per million output. Each line reads ~2,000 tokens of recent conversation; each screenshot is ~1,000 tokens.
 - **Estimate:** about **$0.30–0.50 per 2-hour stream** talking nonstop with screenshots every 10 s. That's under $15 a month even streaming daily. The terminal shows the running total after every line, and the cap stops it cold.
-- **Delay:** roughly 2–4 seconds from when you stop talking to when it speaks. About half of that is the voice service, and a local voice on your GPU (e.g. Kokoro) is the next upgrade if that feels slow.
+- **Delay:** roughly 2–4 seconds from when you stop talking to when it speaks. It starts voicing the first sentence while the rest is still being written, and the terminal shows the time to its first word. About half the delay is the voice service; a local voice on your GPU (e.g. Kokoro) is the next upgrade if that feels slow.
 
 ## Session logs
 
-Everything you said, everything it said, and every screen description go to `logs/` with timestamps. Good for finding clip moments.
+Everything you said, everything it said, and every screen description go to `logs/` with timestamps. Good for finding clip moments; saved clips are marked `[clip]`.
 
 ## Mac
 

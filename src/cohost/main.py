@@ -144,8 +144,11 @@ def main() -> None:
             print(f"  [cap] spending cap ${spend.cap_dollars:.2f} reached; staying quiet")
             return
         started = time.time()
+        passes = brain.passes
         line = brain.next_line(transcript.text(started) or "(nothing yet)", cue,
                                earlier=summary.text)
+        if brain.passes > passes:
+            write_log(f"{settings.NAME}: (stayed quiet)")
         if not line or policy.muted:
             return
         if settings.HEADPHONES and ears.talking.is_set():
@@ -193,7 +196,7 @@ def main() -> None:
                 print(f"  [{'muted' if policy.muted else 'unmuted'}]")
             elif key == "s":
                 print(f"  [spend] ${spend.spent:.3f} over {spend.calls} calls "
-                      f"(cap ${spend.cap_dollars:.2f})")
+                      f"(cap ${spend.cap_dollars:.2f}); stayed quiet {brain.passes} times")
             elif key == "" and not busy and policy.should_reply(time.time(), "", 0, forced=True):
                 start_talking("direct")
 
@@ -250,7 +253,8 @@ def main() -> None:
 
     log.close()
     caption.clear_now()
-    print(f"  Bye. Spent ${spend.spent:.3f} on {spend.calls} calls.")
+    print(f"  Bye. Spent ${spend.spent:.3f} on {spend.calls} calls; "
+          f"stayed quiet {brain.passes} times.")
 
 
 class Caption:

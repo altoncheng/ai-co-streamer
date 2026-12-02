@@ -13,12 +13,12 @@ WAKE_WORDS = []                  # extra wake words; saying NAME always works to
 PERSONA_FILE = "persona.md"      # your personality (gitignored); made from persona.example.md
 
 # --- Pacing ---------------------------------------------------------------
-# Conversation: talks after most of your pauses and fills silences.
-# For an occasional heckler instead: COOLDOWN_SECONDS = 40, REPLY_CHANCE = 0.45.
+# It may speak at your pauses, but only when it has something worth saying; otherwise it stays
+# quiet. For even less talk: COOLDOWN_SECONDS = 20, REPLY_CHANCE = 0.5.
 PAUSE_SECONDS = 0.9      # how long you must be quiet before it answers
-COOLDOWN_SECONDS = 2     # minimum gap between its lines (wake word / Enter skip this)
-REPLY_CHANCE = 0.85      # after the cooldown, chance it answers at each pause
-IDLE_TALK_SECONDS = 12   # if you're quiet this long and the game changed, it talks on its own
+COOLDOWN_SECONDS = 6     # minimum gap between its lines (wake word / Enter skip this)
+REPLY_CHANCE = 0.85      # after the cooldown, chance it considers talking at a pause
+IDLE_TALK_SECONDS = 30   # if you're quiet this long and the game changed, it may talk on its own
 MEMORY_SECONDS = 150     # how much of the recent stream it remembers
 MAX_SENTENCES = 2        # hard cap on reply length
 

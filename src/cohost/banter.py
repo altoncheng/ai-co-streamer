@@ -13,6 +13,28 @@ from dataclasses import dataclass, field
 SCREEN = "[screen] "
 SELF = "[you said] "
 
+PASS = "(pass)"
+_ONLY_SPEAK = (
+    "Only speak if you have one of these: a question you actually want answered (usually a "
+    "follow-up on what he just said or did), an idea, a joke worth making, or a real insight "
+    "about what you heard or saw. Comfortable silence is good; a friend watching doesn't "
+    "comment on everything. Don't state the obvious or just agree. If you have nothing like "
+    f"that, reply exactly: {PASS}"
+)
+CUES = {
+    "direct": "He just spoke to you directly. Answer him.",
+    "reply": f"He just paused. {_ONLY_SPEAK}",
+    "idle": ("He's been quiet for a while, playing. Only speak if something on screen is "
+             f"genuinely worth a comment. {_ONLY_SPEAK}"),
+}
+_PASS_WORDS = {"pass", "silence", "silent", "stay quiet", "nothing", "..."}
+
+
+def is_pass(text: str | None) -> bool:
+    """True if the model chose to stay quiet (see CUES), or said nothing at all."""
+    t = (text or "").strip().lower().strip("()[]*_\"'`").rstrip(".!").strip("()[]*_ ")
+    return t in _PASS_WORDS or not t
+
 
 class Transcript:
     """Rolling memory of the last `memory_seconds` of the stream. Thread-safe."""

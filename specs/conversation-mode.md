@@ -11,7 +11,7 @@ The streamer wants the gremlin talking with them the whole stream, like a live c
 
 - **Brain:** Claude Haiku 5.5 by default (~$0.10/MTok in, $0.50/MTok out, so roughly $0.20–0.40 per 2-hour stream). Opus 5.5 selectable in `settings.py`.
 - **Eyes:** a background loop screenshots the game (the OBS game source by default, see `eyes-game-only.md`) every `EYES_EVERY_SECONDS`, downsizes it, and asks the eyes model for one line describing what's happening. Those lines enter the transcript as `[screen] ...`. The talking brain reads text only.
-- **Conversation pacing:** short cooldown, high reply chance; when the streamer is quiet for `IDLE_TALK_SECONDS` and the screen has changed since its last line, it talks on its own.
+- **Conversation pacing:** short cooldown, high reply chance; when the streamer is quiet for `IDLE_TALK_SECONDS` and the screen has changed since its last line, it talks on its own. (Calmer since: see `specs/comfortable-silence.md`.)
 - **Barge-in:** with headphones on, the mic stays live while the gremlin talks; if the streamer starts speaking, playback stops mid-line.
 - **Voice out:** edge-tts audio decoded and played to one or more chosen output devices (e.g. VB-Audio CABLE Input plus headphones), interruptible.
 - **Speech-to-text:** faster-whisper on the NVIDIA GPU when available, CPU otherwise.

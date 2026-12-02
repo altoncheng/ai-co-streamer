@@ -7,14 +7,8 @@ import random
 
 import anthropic
 
-from .banter import SpendTracker, trim_reply
+from .banter import CUES, SpendTracker, is_pass, trim_reply
 from .game import build_system
-
-CUES = {
-    "direct": "He just spoke to you directly. Answer him.",
-    "reply": "He just paused. Say your next line in the conversation.",
-    "idle": "He's gone quiet. React to what's happening in the game, or start a bit.",
-}
 
 EYES_PROMPT = (
     "You are the eyes of a live-stream co-host. In one short line (under 25 words), "
@@ -78,6 +72,7 @@ class Brain:
         self.spend = spend
         self.system = persona
         self.game: str | None = None
+        self.passes = 0  # times it chose to stay quiet
 
     def set_long_term_memory(self, memory: str, game: str | None = None,
                              game_notes: str = "") -> None:
@@ -86,7 +81,7 @@ class Brain:
         self.system = build_system(self.persona, memory, game, game_notes)
 
     def next_line(self, transcript: str, cue: str, earlier: str = "") -> str | None:
-        """Return a spoken line, or None to stay quiet (error, refusal, empty)."""
+        """Return a spoken line, or None to stay quiet (passed, error, refusal, empty)."""
         prompt = ""
         if earlier:
             prompt += f"Earlier this stream (summary):\n<earlier>\n{earlier}\n</earlier>\n\n"
@@ -102,6 +97,9 @@ class Brain:
         if response is None:
             return None
         text = "".join(b.text for b in response.content if b.type == "text")
+        if is_pass(text) and cue != "direct":
+            self.passes += 1
+            return None
         return trim_reply(text, self.max_sentences, name=self.name) or None
 
     def describe_screen(self, jpeg: bytes, previous: str) -> str | None:
@@ -213,6 +211,7 @@ class FakeBrain:
 
     def __init__(self, spend: SpendTracker):
         self.spend = spend
+        self.passes = 0
 
     def set_long_term_memory(self, *args, **kwargs) -> None:
         pass
@@ -221,6 +220,9 @@ class FakeBrain:
         return None
 
     def next_line(self, transcript: str, cue: str, earlier: str = "") -> str | None:
+        if cue != "direct" and random.random() < 0.5:
+            self.passes += 1  # stays quiet sometimes, like the real one
+            return None
         return random.choice(self.LINES)
 
     def summarize(self, previous: str, new_lines: list[str]) -> str | None:

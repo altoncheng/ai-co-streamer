@@ -166,3 +166,23 @@ def test_spend_threads():
 def test_trim_strips_transcript_labels():
     assert trim_reply("[you said] Nice jump.", max_sentences=2) == "Nice jump."
     assert trim_reply("[screen] lol", max_sentences=2) == "lol"
+
+
+# --- comfortable with silence: specs/comfortable-silence.md -------------------
+
+def test_is_pass_recognizes_forms():
+    from cohost.banter import is_pass
+    for text in ["pass", "(pass)", "[pass]", "*pass*", "PASS.", " (Pass) ", "(silence)", "", "  "]:
+        assert is_pass(text), text
+
+
+def test_is_pass_ignores_real_lines():
+    from cohost.banter import is_pass
+    for text in ["Pass me the potion, I'm dying here.", "Nice pass.", "Should we pass on that?"]:
+        assert not is_pass(text), text
+
+
+def test_cues_offer_pass_except_direct():
+    from cohost.banter import CUES
+    assert "(pass)" in CUES["reply"] and "(pass)" in CUES["idle"]
+    assert "(pass)" not in CUES["direct"]

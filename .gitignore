@@ -14,13 +14,13 @@ venv/
 .worktrees/
 captions.txt
 logs/
-memory.md
+/memory.md
 memory_backups/
 games/
 *.egg-info/
 
 # your own copies of the committed *.example files
-persona.md
+/persona.md
 /settings_local.py
 
 # personal: kept on this computer, not shared

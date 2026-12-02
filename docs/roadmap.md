@@ -1,0 +1,26 @@
+# Roadmap
+
+What's planned next, roughly in order. Each item gets a spec in `specs/` before it's built.
+
+## 1. Memory v3 (spec drafted)
+
+- **Within a stream:** keep more context so the co-host doesn't lose track of something from a few minutes ago (a decision, a death, a choice). Important moments are kept word for word for the whole stream.
+- **Between streams:** a memory store of individual entries scored for importance and emotional weight, instead of one file rewritten (and compressed) every stream. The best-scoring entries go into the prompt; nothing is thrown away. Occasional "reflections" capture patterns that predict what the streamer will do.
+- **A memory size setting** (`light` / `normal` / `rich`) to trade context against cost.
+- Spec: `specs/memory-v3.md`.
+
+## 2. Expressive voice
+
+- The co-host's energy should rise and fall with the moment: calm while exploring, hyped at a big win, quiet when things are tense.
+- The model tags each line with an energy level; the voice follows it.
+- The current voice service (edge-tts) can only change speed, pitch and volume, not emotional style. Bigger swings need a more expressive voice service; compare quality, delay and cost before choosing.
+
+## 3. Avatars and a demo
+
+- New avatars for the streamer and the co-host.
+- A short clip at the top of the README showing it on stream.
+
+## Later
+
+- Reading Twitch chat.
+- A faster local voice (e.g. Kokoro on the GPU) to cut reply delay.

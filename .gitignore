@@ -15,6 +15,7 @@ venv/
 captions.txt
 logs/
 /memory.md
+/memories.md
 memory_backups/
 games/
 *.egg-info/

@@ -71,14 +71,15 @@ Saying "Gremlin" makes it answer right away.
 
 ## Memory
 
-- **During the stream:** every 4 minutes, older talk is folded into a short "earlier this stream" summary that goes with every line, so it can make callbacks from an hour ago.
-- **Between streams:** `memory.md` (made from `memory.example.md` on first run) is loaded at the start of each stream. **When you quit with `q` or Ctrl+C**, it rewrites the file with what happened: running jokes, nicknames, promises, game progress, its opinions, and the last 5 streams. Closing the window skips this.
-- **`memory.md` is yours to edit.** Fill in "About him", delete anything wrong or anything you don't want said on stream. It keeps your edits. Every rewrite backs up the previous version to `memory_backups/`.
+- **During the stream:** it remembers the last few minutes word for word. Every 4 minutes, older talk is folded into an "earlier this stream" summary, and **key moments** (decisions, deaths, wins, promises, big reactions) are pulled out and kept word for word all stream. So a choice you made an hour ago doesn't get lost.
+- **Between streams:** `memories.md` holds one memory per line, each labeled with a type and two scores: how much it will matter (importance) and how strongly you reacted (emotion). At the start of a stream it loads the best ones: important, emotional, recent, and about the game you're playing. The rest stay in the file, never thrown away.
+- **When you quit with `q` or Ctrl+C**, the important key moments are saved, plus a few more memories (jokes, promises, preferences) and a one-line note about the stream. Similar memories are merged instead of repeated. Every 5 streams it also writes a few *insights*: patterns like "rushes bosses without healing". Closing the window skips all of this.
+- **`memories.md` is yours to edit.** Delete anything wrong or anything you don't want said on stream, change scores, or add `pinned` to a line so it's always loaded. Every save backs up the old file to `memory_backups/`. If you have a `memory.md` from an older version, it's converted on first run (and kept).
+- **Memory size:** `MEMORY_SIZE` in your settings is `"light"` (default, cheapest), `"normal"` or `"rich"`. Bigger keeps more minutes word for word, a longer summary, more key moments and more long-term memories, for a few cents more per stream. See `specs/memory-v3.md` for the numbers.
 - It's told to record only stream-safe things (no health, family, money, addresses, private names).
-- **Per game:** at startup it reads which game you're playing from OBS's game capture (or `GAME` in `settings.py`) and loads `games/<game>.md`: where you are, your party/choices, what you're stuck on, and whether you want tips. On quit it updates that file too. Edit it by hand any time, e.g. write "okay with small tips" under *Hints*.
+- **Per game:** at startup it reads which game you're playing from OBS's game capture (or `GAME` in `settings_local.py`) and loads `games/<game>.md`: where you are, your party/choices, what you're stuck on, and whether you want tips. On quit it updates that file too. Edit it by hand any time, e.g. write "okay with small tips" under *Hints*.
 - **No spoilers, no backseating:** it only talks about what you've reached on stream, and only gives advice when you ask (smallest hint first).
-- **How it "remembers":** Claude itself keeps nothing between calls. Every line it says is sent with the persona, `memory.md`, the game notes, the stream summary and the last ~2.5 minutes of talk. The fixed parts are cached, so resending them is cheap.
-- Cost: a few cents per stream.
+- **How it "remembers":** Claude itself keeps nothing between calls. Every line it says is sent with the persona, the loaded memories, the game notes, the stream summary, the key moments and the last few minutes of talk. The parts that don't change every call are cached, so resending them is cheap.
 
 ## Tuning
 

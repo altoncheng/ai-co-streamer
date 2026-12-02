@@ -50,10 +50,10 @@ def obs_connect(host: str, port: int, password: str) -> Callable[[], object]:
 
 
 def build_system(persona: str, memory: str, game: str | None, notes: str) -> str:
-    """Persona, then memory.md, then the current game and its notes. Fixed all stream."""
+    """Persona, then long-term memories, then the current game and its notes. Fixed all stream."""
     system = persona
     if memory.strip():
-        system += ("\n\n# What you remember from past streams (memory.md)\n"
+        system += ("\n\n# What you remember from past streams\n"
                    "Use it for callbacks when it fits; don't recite it.\n\n" + memory.strip())
     if game:
         system += (f"\n\n# The game you're watching: {game}\n"

@@ -19,7 +19,6 @@ PAUSE_SECONDS = 0.9      # how long you must be quiet before it answers
 COOLDOWN_SECONDS = 6     # minimum gap between its lines (wake word / Enter skip this)
 REPLY_CHANCE = 0.85      # after the cooldown, chance it considers talking at a pause
 IDLE_TALK_SECONDS = 30   # if you're quiet this long and the game changed, it may talk on its own
-MEMORY_SECONDS = 150     # how much of the recent stream it remembers
 MAX_SENTENCES = 2        # hard cap on reply length
 
 # --- Brain (Claude) -------------------------------------------------------
@@ -69,9 +68,28 @@ CAPTION_FILE = "captions.txt"  # Text source -> "Read from file"
 CAPTION_HOLD_SECONDS = 6
 
 # --- Memory -----------------------------------------------------------------
-SUMMARY_EVERY_SECONDS = 240   # fold older talk into an "earlier this stream" summary
-MEMORY_FILE = "memory.md"     # remembered between streams; edit it by hand any time
-MEMORY_MAX_WORDS = 500        # keeps memory.md (and its token cost) small
+# How much it remembers, and so what it costs. "light" (cheapest), "normal" or "rich".
+MEMORY_SIZE = "light"
+MEMORY_LEVELS = {
+    #            word-for-word window, summary words, key moments, long-term words in prompt
+    "light":  {"MEMORY_SECONDS": 150, "SUMMARY_WORDS": 150, "KEY_MOMENTS": 10,
+               "LONG_TERM_WORDS": 500},
+    "normal": {"MEMORY_SECONDS": 480, "SUMMARY_WORDS": 400, "KEY_MOMENTS": 30,
+               "LONG_TERM_WORDS": 900},
+    "rich":   {"MEMORY_SECONDS": 900, "SUMMARY_WORDS": 800, "KEY_MOMENTS": 60,
+               "LONG_TERM_WORDS": 1500},
+}
+# Set any of these in settings_local.py to override just that one; None = from MEMORY_SIZE.
+MEMORY_SECONDS = None         # recent stream kept word for word
+SUMMARY_WORDS = None          # "earlier this stream" summary length
+KEY_MOMENTS = None            # decisions, deaths, wins... kept word for word all stream
+LONG_TERM_WORDS = None        # memories from past streams loaded into each stream
+
+SUMMARY_EVERY_SECONDS = 240   # fold older talk into the summary and pick out key moments
+MEMORY_FILE = "memories.md"   # remembered between streams, one per line; edit it any time
+MEMORY_HALF_LIFE_DAYS = 30    # older memories fade (insights fade 4x slower); pinned never
+PROMOTE_MIN_IMPORTANCE = 7    # key moments this important become long-term memories
+REFLECT_EVERY_STREAMS = 5     # write "insight" memories every N streams (0 = never)
 
 # --- Game -------------------------------------------------------------------
 GAME = ""                     # "" = read it from OBS's game capture window; or type the name
@@ -86,3 +104,10 @@ if _local.exists():
     _unknown = sorted(n for n in globals() if n.isupper() and n not in _known)
     if _unknown:
         print(f"  [settings] settings_local.py sets unknown settings (typo?): {', '.join(_unknown)}")
+
+# --- Fill memory numbers from MEMORY_SIZE (anything set above wins) -------------
+if MEMORY_SIZE not in MEMORY_LEVELS:
+    raise SystemExit(f"MEMORY_SIZE must be one of {', '.join(MEMORY_LEVELS)}, not {MEMORY_SIZE!r}")
+for _name, _value in MEMORY_LEVELS[MEMORY_SIZE].items():
+    if globals()[_name] is None:
+        globals()[_name] = _value

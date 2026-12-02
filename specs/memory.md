@@ -1,6 +1,6 @@
 # Spec: Memory (v2)
 
-- **Status:** Implemented
+- **Status:** Implemented; long-term part superseded by `specs/memory-v3.md`
 - **Date:** 2026-12-01
 
 ## Why

@@ -30,6 +30,24 @@ CUES = {
 _PASS_WORDS = {"pass", "silence", "silent", "stay quiet", "nothing", "..."}
 
 
+def build_line_prompt(earlier: str, moments: str, transcript: str, cue: str) -> list[dict]:
+    """The user message for a line. The stream summary and key moments change only every few
+    minutes, so they go first in their own cacheable block; the recent transcript follows."""
+    context = ""
+    if earlier:
+        context += f"Earlier this stream (summary):\n<earlier>\n{earlier}\n</earlier>\n\n"
+    if moments:
+        context += ("Key moments this stream (keep track of these):\n"
+                    f"<moments>\n{moments}\n</moments>\n")
+    recent = f"Recent stream, oldest first:\n<transcript>\n{transcript}\n</transcript>\n\n{cue}"
+    blocks: list[dict] = []
+    if context:
+        blocks.append({"type": "text", "text": context.strip(),
+                       "cache_control": {"type": "ephemeral"}})
+    blocks.append({"type": "text", "text": recent})
+    return blocks
+
+
 def is_pass(text: str | None) -> bool:
     """True if the model chose to stay quiet (see CUES), or said nothing at all."""
     t = (text or "").strip().lower().strip("()[]*_\"'`").rstrip(".!").strip("()[]*_ ")

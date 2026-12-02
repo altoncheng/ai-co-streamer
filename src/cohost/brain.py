@@ -7,7 +7,7 @@ import random
 
 import anthropic
 
-from .banter import CUES, SpendTracker, is_pass, trim_reply
+from .banter import CUES, SpendTracker, build_line_prompt, is_pass, trim_reply
 from .game import build_system
 
 EYES_PROMPT = (
@@ -17,29 +17,48 @@ EYES_PROMPT = (
     "If nothing changed from the previous line, reply exactly: same."
 )
 
-SUMMARY_PROMPT = (
-    "You keep the running memory for a live-stream AI co-host. Merge the new transcript "
-    "lines into the summary of the stream so far. Keep what matters for callbacks: what "
-    "happened in the game, deaths and wins, things he claimed or promised, running jokes, "
-    "nicknames, funny moments, his mood. Drop filler. Under 150 words, plain sentences, "
-    "oldest first. Reply with only the updated summary."
-)
+LABELS = """Each moment or memory is one line in exactly this format:
+- <type> · imp <1-10> · emo <1-10> · <one short sentence>
+imp = how much it will matter later. emo = how strongly he reacted (1 calm, 10 yelling)."""
 
-DIARY_PROMPT = """You maintain memory.md, the long-term memory of a live-stream AI co-host called {name}. \
-It is loaded at the start of every stream so {name} remembers the streamer between streams.
+SUMMARY_PROMPT = """You keep the running memory for a live-stream AI co-host. Two jobs:
+1. Merge the new transcript lines into the summary of the stream so far: what happened in \
+the game, his mood, the flow. Drop filler. Under {words} words, plain sentences, oldest first.
+2. From the NEW lines only, pick out 0-5 key moments the co-host must not lose track of: \
+decisions and choices he made, deaths, wins, discoveries, promises, strong reactions, new \
+running jokes. Skip anything minor. Types: event, decision, promise, joke, preference.
 
-Rewrite memory.md using the current file plus what happened in this stream. Rules:
-- Keep this structure: ## About him, ## Running jokes and nicknames, ## Goals and promises, \
-## Games, ## {name}'s opinions, ## Recent streams.
-- "Games" is one line per game he plays (name + a few words). Detailed progress lives in \
-separate per-game notes, not here.
-- "Recent streams" is a list of one-line entries, newest first, dated, at most 5.
-- The streamer edits this file by hand. Keep anything he wrote unless this stream clearly \
-makes it outdated. Update promises (kept, broken, still open) and progress.
+""" + LABELS + """
+
+Reply in exactly this format:
+SUMMARY:
+<the updated summary>
+
+MOMENTS:
+<moment lines, or nothing>"""
+
+REMEMBER_PROMPT = """You keep the long-term memory of a live-stream AI co-host called {name}. \
+The stream just ended. Write the NEW memories worth keeping from it.
+
+""" + LABELS + """
+Types: event, decision, promise, joke, preference, stream.
+
+Rules:
+- Always include exactly one `stream` line: one sentence on what today's stream was.
+- Add running jokes and nicknames, promises (new, kept or broken), his preferences and \
+opinions, and big moments, but only if they're not already in the saved memories you're \
+given. Those are already kept; don't repeat them.
 - Only record stream-safe material: no health, family details, addresses, money, \
 relationships, or names of private people. If unsure, leave it out.
-- Be concise: under {max_words} words total. Merge and drop stale items rather than growing.
-- Reply with only the full new contents of memory.md, no code fences."""
+- At most 8 lines. Reply with only the lines."""
+
+REFLECT_PROMPT = """You keep the long-term memory of a live-stream AI co-host called {name}. \
+Read these memories from past streams and write up to 3 insights: patterns in how he plays, \
+what he enjoys, what frustrates him, that help predict what he'll do or how he'll feel next \
+time. Only patterns supported by several memories; no guesses about his private life.
+
+""" + LABELS + """
+Use the type `insight`. Reply with only the lines, or nothing if there's no clear pattern."""
 
 NOTES_PROMPT = """You keep the notes for one game that a live-stream AI co-host called {name} \
 watches the streamer play: {game}. They're loaded at the start of every stream of this game \
@@ -80,13 +99,10 @@ class Brain:
         self.game = game
         self.system = build_system(self.persona, memory, game, game_notes)
 
-    def next_line(self, transcript: str, cue: str, earlier: str = "") -> str | None:
+    def next_line(self, transcript: str, cue: str, earlier: str = "",
+                  moments: str = "") -> str | None:
         """Return a spoken line, or None to stay quiet (passed, error, refusal, empty)."""
-        prompt = ""
-        if earlier:
-            prompt += f"Earlier this stream (summary):\n<earlier>\n{earlier}\n</earlier>\n\n"
-        prompt += (f"Recent stream, oldest first:\n<transcript>\n{transcript}\n</transcript>\n\n"
-                   f"{CUES[cue]}")
+        prompt = build_line_prompt(earlier, moments, transcript, CUES[cue])
         response = self._call(
             self.model,
             # Persona + long-term memory never change during a stream: mark them cacheable.
@@ -121,23 +137,32 @@ class Brain:
             return None
         return text
 
-    def summarize(self, previous: str, new_lines: list[str]) -> str | None:
-        """Fold aged-out transcript lines into the running stream summary."""
+    def summarize(self, previous: str, new_lines: list[str], words: int) -> str | None:
+        """Fold aged-out lines into the stream summary and pick out key moments.
+        Raw reply; memstore.parse_summary splits it."""
         content = (f"Summary so far:\n{previous or '(stream just started)'}\n\n"
                    "New transcript lines:\n" + "\n".join(new_lines))
-        response = self._call(self.model, system=SUMMARY_PROMPT, content=content)
+        response = self._call(self.model, system=SUMMARY_PROMPT.format(words=words),
+                              content=content)
         return _text(response)
 
-    def rewrite_memory(self, old: str, summary: str, recent: str, date: str,
-                       max_words: int) -> str | None:
-        """End of stream: produce the new memory.md."""
-        content = (f"Today's date: {date}\n\n<current_memory_md>\n{old or '(empty)'}\n"
-                   f"</current_memory_md>\n\n<this_stream_summary>\n{summary or '(none)'}\n"
-                   f"</this_stream_summary>\n\n<last_minutes_transcript>\n{recent}\n"
+    def remember(self, saved: str, summary: str, moments: str, recent: str,
+                 date: str) -> str | None:
+        """End of stream: new long-term memory lines (raw; memstore.parse_lines reads them)."""
+        content = (f"Today's date: {date}\n\n<saved_memories>\n{saved or '(none)'}\n"
+                   f"</saved_memories>\n\n<this_stream_summary>\n{summary or '(none)'}\n"
+                   f"</this_stream_summary>\n\n<key_moments>\n{moments or '(none)'}\n"
+                   f"</key_moments>\n\n<last_minutes_transcript>\n{recent}\n"
                    "</last_minutes_transcript>")
-        system = DIARY_PROMPT.format(name=self.name, max_words=max_words)
-        response = self._call(self.model, system=system, content=content,
-                              max_tokens=6000, effort="medium", timeout=60.0)
+        response = self._call(self.model, system=REMEMBER_PROMPT.format(name=self.name),
+                              content=content, max_tokens=4000, effort="medium", timeout=60.0)
+        return _text(response)
+
+    def reflect(self, memories: str) -> str | None:
+        """Every few streams: insight lines drawn from many memories."""
+        response = self._call(self.model, system=REFLECT_PROMPT.format(name=self.name),
+                              content=f"<memories>\n{memories}\n</memories>",
+                              max_tokens=4000, effort="medium", timeout=60.0)
         return _text(response)
 
     def rewrite_game_notes(self, game: str, old: str, summary: str, recent: str, date: str,
@@ -219,16 +244,20 @@ class FakeBrain:
     def rewrite_game_notes(self, *args, **kwargs) -> str | None:
         return None
 
-    def next_line(self, transcript: str, cue: str, earlier: str = "") -> str | None:
+    def next_line(self, transcript: str, cue: str, earlier: str = "",
+                  moments: str = "") -> str | None:
         if cue != "direct" and random.random() < 0.5:
             self.passes += 1  # stays quiet sometimes, like the real one
             return None
         return random.choice(self.LINES)
 
-    def summarize(self, previous: str, new_lines: list[str]) -> str | None:
+    def summarize(self, *args, **kwargs) -> str | None:
         return None
 
-    def rewrite_memory(self, *args, **kwargs) -> str | None:
+    def remember(self, *args, **kwargs) -> str | None:
+        return None
+
+    def reflect(self, *args, **kwargs) -> str | None:
         return None
 
     def describe_screen(self, jpeg: bytes, previous: str) -> str | None:

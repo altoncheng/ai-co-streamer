@@ -73,3 +73,17 @@ def test_wake_words_always_include_name():
 
 def test_wake_words_no_duplicates():
     assert wake_words("Bolt", ["bolt", "buddy"]) == ["Bolt", "buddy"]
+
+
+# --- memory size levels: specs/memory-v3.md -----------------------------------
+
+def test_memory_level_light_is_default(tmp_path):
+    s = load_settings(tmp_path, None)
+    assert s.MEMORY_SIZE == "light"
+    assert (s.MEMORY_SECONDS, s.SUMMARY_WORDS, s.KEY_MOMENTS, s.LONG_TERM_WORDS) == (150, 150, 10, 500)
+
+
+def test_memory_level_rich_and_single_override(tmp_path):
+    s = load_settings(tmp_path, 'MEMORY_SIZE = "rich"\nKEY_MOMENTS = 99\n')
+    assert (s.MEMORY_SECONDS, s.SUMMARY_WORDS, s.LONG_TERM_WORDS) == (900, 800, 1500)
+    assert s.KEY_MOMENTS == 99

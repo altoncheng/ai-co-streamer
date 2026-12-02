@@ -12,7 +12,7 @@ import random
 import sys
 import threading
 import time
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 
 import settings
@@ -24,6 +24,17 @@ from .eyes import Eyes, make_grab
 from .game import detect_game, obs_connect, pick_game, slug
 from .localfiles import copy_if_missing, wake_words
 from .memory import LongTermMemory, StreamSummary
+from .memstore import (
+    KeyMoments,
+    Memory,
+    MemoryStore,
+    format_line,
+    migrate,
+    parse_lines,
+    parse_summary,
+    render,
+    select,
+)
 from .mouth import Mouth
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -73,10 +84,9 @@ def main() -> None:
                   settings.VOICE_VOLUME, settings.OUTPUT_DEVICES)
     caption = Caption(ROOT / settings.CAPTION_FILE, settings.CAPTION_HOLD_SECONDS)
 
-    memory_path = ROOT / settings.MEMORY_FILE
-    copy_if_missing(memory_path, ROOT / "memory.example.md", {"Gremlin": settings.NAME})
-    long_term = LongTermMemory(memory_path, ROOT / "memory_backups")
-    print(f"  [memory] loaded {settings.MEMORY_FILE} ({len(long_term.text.split())} words)")
+    today = f"{datetime.now():%Y-%m-%d}"
+    backups = ROOT / "memory_backups"
+    store = open_memories(ROOT / settings.MEMORY_FILE, backups, today)
 
     current_game = pick_game(settings.GAME, detect_game(
         settings.OBS_GAME_SOURCE,
@@ -88,24 +98,35 @@ def main() -> None:
         print(f"  [game] {current_game} (notes: {len(game_notes.text.split())} words)")
     else:
         print("  [game] unknown (set GAME in settings_local.py, or point OBS's game capture at it)")
-    brain.set_long_term_memory(long_term.text, current_game,
+    loaded = select(store.memories, settings.LONG_TERM_WORDS, date.today(), current_game,
+                    settings.MEMORY_HALF_LIFE_DAYS)
+    print(f"  [memory] {settings.MEMORY_SIZE}: loaded {len(loaded)} of {len(store.memories)} "
+          f"memories ({sum(m.words for m in loaded)} words)")
+    brain.set_long_term_memory(render(loaded), current_game,
                                game_notes.text if game_notes else "")
-    summary = StreamSummary(settings.SUMMARY_EVERY_SECONDS, start=time.time())
+    stream_start = time.time()
+    summary = StreamSummary(settings.SUMMARY_EVERY_SECONDS, start=stream_start)
+    moments = KeyMoments(settings.KEY_MOMENTS)
     unsummarized: list[str] = []  # aged-out lines waiting for the next summary
 
     def keep_summary() -> None:
-        """Background: every few minutes, fold older talk into the running summary."""
+        """Background: every few minutes, fold older talk into the running summary and keep
+        any key moments from it."""
         while True:
             time.sleep(15)
             now = time.time()
             unsummarized.extend(transcript.take_expired(now))
             if summary.due(now, bool(unsummarized)) and not spend.over_cap:
                 batch = list(unsummarized)
-                new = brain.summarize(summary.text, batch)
-                if new:
-                    summary.update(new, now)
+                raw = brain.summarize(summary.text, batch, settings.SUMMARY_WORDS)
+                if raw:
+                    text, new_moments = parse_summary(raw)
+                    summary.update(text or summary.text, now)
+                    moments.add(new_moments, minute=int((now - stream_start) // 60))
                     del unsummarized[:len(batch)]
-                    write_log(f"[summary] {new}")
+                    write_log(f"[summary] {summary.text}")
+                    for m in new_moments:
+                        write_log(f"[moment] {format_line(m)}")
 
     threading.Thread(target=keep_summary, daemon=True).start()
 
@@ -146,7 +167,7 @@ def main() -> None:
         started = time.time()
         passes = brain.passes
         line = brain.next_line(transcript.text(started) or "(nothing yet)", cue,
-                               earlier=summary.text)
+                               earlier=summary.text, moments=moments.render())
         if brain.passes > passes:
             write_log(f"{settings.NAME}: (stayed quiet)")
         if not line or policy.muted:
@@ -229,17 +250,29 @@ def main() -> None:
     hush.set()
 
     if not dry_run:
-        print("  [memory] writing memory.md for next stream...")
+        print(f"  [memory] saving memories to {settings.MEMORY_FILE}...")
         now = time.time()
         leftover = unsummarized + transcript.take_expired(now)
         recent = "\n".join(leftover + [transcript.text(now)])
-        new = brain.rewrite_memory(long_term.text, summary.text, recent,
-                                   f"{datetime.now():%Y-%m-%d}", settings.MEMORY_MAX_WORDS)
-        if long_term.save(new, stamp=f"{datetime.now():%Y-%m-%d_%H%M}"):
-            print(f"  [memory] saved ({len(long_term.text.split())} words); "
-                  "old version in memory_backups/")
-        else:
-            print("  [memory] couldn't update memory.md this time; it's unchanged")
+        stamp = f"{datetime.now():%Y-%m-%d_%H%M}"
+        promoted = moments.promotable(settings.PROMOTE_MIN_IMPORTANCE)
+        raw = brain.remember(render(loaded + promoted), summary.text, moments.render(),
+                             recent, today)
+        new = date_and_tag(promoted + parse_lines(raw), today, current_game)
+        added = store.add(new, stamp=stamp)
+        print(f"  [memory] {added} new, {len(new) - added} merged into existing "
+              f"({len(store.memories)} total); old version in memory_backups/")
+        every = settings.REFLECT_EVERY_STREAMS
+        if every and any(m.kind == "stream" for m in new) and store.stream_count() % every == 0:
+            print("  [memory] reflecting on recent streams...")
+            sample = select(store.memories, 2000, date.today(), None, settings.MEMORY_HALF_LIFE_DAYS)
+            insights = [m for m in parse_lines(brain.reflect(render(sample))) if m]
+            for m in insights:
+                m.kind = "insight"
+            insights = date_and_tag(insights, today, None)
+            print(f"  [memory] {store.add(insights, stamp=stamp + '_insights')} new insights")
+        if moments.items:
+            recent = f"Key moments:\n{moments.render()}\n\n{recent}"
         if current_game and game_notes:
             print(f"  [game] updating notes for {current_game}...")
             game_notes.path.parent.mkdir(parents=True, exist_ok=True)
@@ -255,6 +288,31 @@ def main() -> None:
     caption.clear_now()
     print(f"  Bye. Spent ${spend.spent:.3f} on {spend.calls} calls; "
           f"stayed quiet {brain.passes} times.")
+
+
+GAME_KINDS = ("event", "decision", "promise", "stream")  # tagged with the game being played
+
+
+def open_memories(path: Path, backups: Path, today: str) -> MemoryStore:
+    """memories.md; on first run, made from the old memory.md (kept) or the example."""
+    old = ROOT / "memory.md"
+    if not path.exists() and old.exists():
+        store = MemoryStore(path, backups)
+        moved = store.add(migrate(old.read_text(encoding="utf-8"), today), stamp="migrated")
+        print(f"  [memory] moved {moved} entries from memory.md into {path.name} "
+              "(memory.md is kept; you can delete it)")
+        return store
+    if copy_if_missing(path, ROOT / "memories.example.md", {"Gremlin": settings.NAME}):
+        print(f"  [memory] made {path.name} from memories.example.md")
+    return MemoryStore(path, backups)
+
+
+def date_and_tag(memories: list[Memory], today: str, game: str | None) -> list[Memory]:
+    for m in memories:
+        m.date = m.date or today
+        if game and not m.game and m.kind in GAME_KINDS:
+            m.game = game
+    return memories
 
 
 class Caption:

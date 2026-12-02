@@ -5,7 +5,7 @@
 
 ## Why
 
-The repo may go public on GitHub. The streamer's tuned personality and this PC's device setup shouldn't be in it, and the Mac and Windows PC need different settings without overwriting each other. Same pattern as `.env` / `.env.example` and `memory.md` / `memory.example.md`: commit a template, keep the real file local.
+The repo may go public on GitHub. The streamer's tuned personality and this PC's device setup shouldn't be in it, and the Mac and Windows PC need different settings without overwriting each other. Same pattern as `.env` / `.env.example` and `memories.md` / `memories.example.md`: commit a template, keep the real file local.
 
 ## What
 

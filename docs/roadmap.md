@@ -2,7 +2,7 @@
 
 What's planned next, roughly in order. Each item gets a spec in `specs/` before it's built.
 
-## 1. Memory v3 (spec drafted)
+## 1. Memory v3 (built; needs live testing)
 
 - **Within a stream:** keep more context so the co-host doesn't lose track of something from a few minutes ago (a decision, a death, a choice). Important moments are kept word for word for the whole stream.
 - **Between streams:** a memory store of individual entries scored for importance and emotional weight, instead of one file rewritten (and compressed) every stream. The best-scoring entries go into the prompt; nothing is thrown away. Occasional "reflections" capture patterns that predict what the streamer will do.

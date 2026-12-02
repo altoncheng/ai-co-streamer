@@ -1,0 +1,33 @@
+.env
+.env.*
+!.env.example
+.DS_Store
+__pycache__/
+*.pyc
+node_modules/
+dist/
+build/
+.venv/
+venv/
+*.log
+
+.worktrees/
+captions.txt
+logs/
+memory.md
+memory_backups/
+games/
+*.egg-info/
+
+# your own copies of the committed *.example files
+persona.md
+/settings_local.py
+
+# personal: kept on this computer, not shared
+HANDOFF.md
+assets/avatar/*
+!assets/avatar/gremlin-*
+assets/make_chibi.py
+experiments/obs_setup.py
+CLAUDE.local.md
+.claude/

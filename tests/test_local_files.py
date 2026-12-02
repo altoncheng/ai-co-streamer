@@ -1,0 +1,75 @@
+"""Local persona + local settings: specs/local-files.md"""
+
+import importlib.util
+import shutil
+from pathlib import Path
+
+from cohost.localfiles import copy_if_missing, wake_words
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+# --- copy if missing --------------------------------------------------------
+
+def test_copy_creates_from_example(tmp_path):
+    example = tmp_path / "persona.example.md"
+    example.write_text("You are Gremlin.", encoding="utf-8")
+    target = tmp_path / "persona.md"
+    assert copy_if_missing(target, example, {"Gremlin": "Bolt"})
+    assert target.read_text(encoding="utf-8") == "You are Bolt."
+
+
+def test_copy_leaves_existing_file_alone(tmp_path):
+    example = tmp_path / "persona.example.md"
+    example.write_text("generic", encoding="utf-8")
+    target = tmp_path / "persona.md"
+    target.write_text("my tuned persona", encoding="utf-8")
+    assert not copy_if_missing(target, example)
+    assert target.read_text(encoding="utf-8") == "my tuned persona"
+
+
+def test_copy_without_example_does_nothing(tmp_path):
+    target = tmp_path / "persona.md"
+    assert not copy_if_missing(target, tmp_path / "missing.example.md")
+    assert not target.exists()
+
+
+# --- settings_local.py --------------------------------------------------------
+
+def load_settings(folder: Path, local: str | None):
+    shutil.copy(ROOT / "settings.py", folder / "settings.py")
+    if local is not None:
+        (folder / "settings_local.py").write_text(local, encoding="utf-8")
+    spec = importlib.util.spec_from_file_location("settings_under_test", folder / "settings.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_settings_local_overrides_and_sees_defaults(tmp_path):
+    s = load_settings(tmp_path, 'MIC_DEVICE = "USB Audio Device"\nWAKE_WORDS = [NAME + "y"]\n')
+    assert s.MIC_DEVICE == "USB Audio Device"
+    assert s.WAKE_WORDS == [s.NAME + "y"]
+
+
+def test_settings_defaults_without_local(tmp_path):
+    s = load_settings(tmp_path, None)
+    assert s.MIC_DEVICE is None
+    assert s.OUTPUT_DEVICES is None
+
+
+def test_settings_unknown_name_is_reported(tmp_path, capsys):
+    s = load_settings(tmp_path, 'MIC_DEVICES = "typo"\n')
+    assert "MIC_DEVICES" in capsys.readouterr().out
+    assert s.MIC_DEVICE is None
+
+
+# --- wake words -------------------------------------------------------------
+
+def test_wake_words_always_include_name():
+    assert wake_words("Bolt", []) == ["Bolt"]
+    assert wake_words("Bolt", ["buddy"]) == ["Bolt", "buddy"]
+
+
+def test_wake_words_no_duplicates():
+    assert wake_words("Bolt", ["bolt", "buddy"]) == ["Bolt", "buddy"]

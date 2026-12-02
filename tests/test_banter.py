@@ -1,0 +1,168 @@
+from cohost.banter import BanterPolicy, SpendTracker, Transcript, trim_reply
+
+# --- Transcript ---------------------------------------------------------
+
+def test_transcript_drops_old_lines():
+    t = Transcript(memory_seconds=60)
+    t.add("old line", now=0)
+    t.add("new line", now=90)
+    assert t.text(now=90) == "new line"
+
+
+def test_transcript_keeps_order():
+    t = Transcript(memory_seconds=60)
+    t.add("one", now=10)
+    t.add("two", now=20)
+    t.add_cohost("hah", now=25)
+    assert t.text(now=30) == "one\ntwo\n[you said] hah"
+
+
+def test_transcript_ignores_blank():
+    t = Transcript(memory_seconds=60)
+    t.add("   ", now=0)
+    assert t.text(now=0) == ""
+
+
+# --- Policy -------------------------------------------------------------
+
+def make_policy(**kw):
+    args = {"cooldown_seconds": 30, "reply_chance": 0.5, "wake_words": ["gremlin"]}
+    args.update(kw)
+    return BanterPolicy(**args)
+
+
+def test_policy_cooldown_blocks():
+    p = make_policy()
+    p.mark_replied(now=100)
+    assert not p.should_reply(now=110, latest="anything", roll=0.0)
+
+
+def test_policy_chance_after_cooldown():
+    p = make_policy()
+    p.mark_replied(now=100)
+    assert p.should_reply(now=140, latest="anything", roll=0.2)
+    assert not p.should_reply(now=140, latest="anything", roll=0.9)
+
+
+def test_policy_first_reply_has_no_cooldown():
+    p = make_policy()
+    assert p.should_reply(now=5, latest="hi", roll=0.1)
+
+
+def test_policy_forced_skips_cooldown():
+    p = make_policy()
+    p.mark_replied(now=100)
+    assert p.should_reply(now=101, latest="", roll=0.99, forced=True)
+
+
+def test_policy_wake_word_skips_cooldown():
+    p = make_policy()
+    p.mark_replied(now=100)
+    assert p.should_reply(now=101, latest="Hey Gremlin, thoughts?", roll=0.99)
+
+
+def test_policy_wake_word_whole_word_only():
+    p = make_policy()
+    p.mark_replied(now=100)
+    assert not p.should_reply(now=101, latest="gremlins everywhere", roll=0.99)
+
+
+def test_policy_muted_blocks_everything():
+    p = make_policy()
+    p.muted = True
+    assert not p.should_reply(now=500, latest="gremlin", roll=0.0, forced=True)
+
+
+# --- Spend --------------------------------------------------------------
+
+def test_spend_tracks_cost():
+    s = SpendTracker(cap_dollars=1.0, input_per_mtok=4.0, output_per_mtok=20.0)
+    s.add(input_tokens=1_000_000, output_tokens=0)
+    assert abs(s.spent - 4.0) < 1e-9
+
+
+def test_spend_cap_stops():
+    s = SpendTracker(cap_dollars=0.01, input_per_mtok=4.0, output_per_mtok=20.0)
+    assert not s.over_cap
+    s.add(input_tokens=1000, output_tokens=500)  # 0.004 + 0.01
+    assert s.over_cap
+
+
+def test_spend_counts_cache_reads_cheaper():
+    s = SpendTracker(cap_dollars=1.0, input_per_mtok=4.0, output_per_mtok=20.0,
+                     cache_read_per_mtok=0.2, cache_write_per_mtok=5.0)
+    s.add(input_tokens=0, output_tokens=0, cache_read_tokens=1_000_000)
+    assert abs(s.spent - 0.2) < 1e-9
+
+
+# --- Trimming -----------------------------------------------------------
+
+def test_trim_keeps_short():
+    assert trim_reply("Nice. Real nice.", max_sentences=2) == "Nice. Real nice."
+
+
+def test_trim_cuts_to_sentences():
+    assert trim_reply("One. Two! Three? Four.", max_sentences=2) == "One. Two!"
+
+
+def test_trim_strips_quotes_and_labels():
+    assert trim_reply('Gremlin: "you missed."', max_sentences=2, name="Gremlin") == "you missed."
+
+
+# --- Conversation mode --------------------------------------------------
+
+def test_screen_lines_are_labeled_and_expire():
+    t = Transcript(memory_seconds=60)
+    t.add_screen("boss at half health", now=0)
+    t.add("ok here we go", now=50)
+    assert t.text(now=50) == "[screen] boss at half health\nok here we go"
+    assert t.text(now=100) == "ok here we go"
+
+
+def test_screen_since():
+    t = Transcript(memory_seconds=60)
+    assert not t.has_screen_since(0)
+    t.add_screen("menu", now=10)
+    assert t.has_screen_since(5)
+    assert not t.has_screen_since(10)
+
+
+def test_idle_needs_quiet_and_new_screen():
+    p = make_policy(idle_seconds=12)
+    assert p.should_idle_talk(now=20, last_heard=5, new_screen=True)
+    assert not p.should_idle_talk(now=20, last_heard=15, new_screen=True)  # he just talked
+    assert not p.should_idle_talk(now=20, last_heard=5, new_screen=False)  # nothing new
+
+
+def test_idle_respects_own_last_line():
+    p = make_policy(idle_seconds=12)
+    p.mark_replied(now=15)
+    assert not p.should_idle_talk(now=20, last_heard=0, new_screen=True)
+    assert p.should_idle_talk(now=28, last_heard=0, new_screen=True)
+
+
+def test_idle_muted():
+    p = make_policy(idle_seconds=12)
+    p.muted = True
+    assert not p.should_idle_talk(now=100, last_heard=0, new_screen=True)
+
+
+def test_spend_threads():
+    import threading
+    s = SpendTracker(cap_dollars=100, input_per_mtok=1.0, output_per_mtok=0.0)
+
+    def work():
+        for _ in range(1000):
+            s.add(input_tokens=1, output_tokens=0)
+
+    threads = [threading.Thread(target=work) for _ in range(8)]
+    for th in threads:
+        th.start()
+    for th in threads:
+        th.join()
+    assert s.calls == 8000
+
+
+def test_trim_strips_transcript_labels():
+    assert trim_reply("[you said] Nice jump.", max_sentences=2) == "Nice jump."
+    assert trim_reply("[screen] lol", max_sentences=2) == "lol"

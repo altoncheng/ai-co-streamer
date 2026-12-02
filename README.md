@@ -1,0 +1,137 @@
+# AI Co-Streamer
+
+An AI co-host for live streams. It talks with you the whole stream, watches your game through OBS, and remembers your progress between streams.
+
+> **Status:** early, built for one streamer's setup and shared in case it's useful. Windows is the main target. Expect rough edges.
+
+```
+your mic ──→ Whisper (on your GPU) ───────────┐
+game screen → screenshot every 10 s → Haiku ──┤ "[screen] boss at half health..."
+                                              ▼
+                          Claude Haiku 5.5 writes the gremlin's line
+                                              ▼
+        voice (edge-tts) → VB-Cable → OBS + gremlin avatar   (+ your headphones)
+```
+
+It answers after most of your pauses, talks about the game when you go quiet, and shuts up mid-sentence when you start talking.
+
+Why it's built this way (model choice, cost, privacy): [docs/design-notes.md](docs/design-notes.md).
+
+## Requirements
+
+- Windows 10/11 (macOS works with CPU speech-to-text; less tested)
+- Python 3.12
+- OBS Studio 30 or newer (WebSocket server built in)
+- An Anthropic API key with credit (platform.claude.com)
+- VB-Audio Virtual Cable (free), to route the voice into OBS
+- Headphones, so it doesn't hear itself
+- An NVIDIA GPU is recommended for speech-to-text; CPU works with a smaller model
+
+## Windows setup (once)
+
+1. **Get the code:** `git clone https://github.com/altoncheng/ai-co-streamer.git`, or *Code → Download ZIP* on GitHub and unzip it.
+2. **Install Python 3.12:** open PowerShell and run `winget install Python.Python.3.12`.
+3. **Double-click `setup.bat`.** It installs everything, including GPU speech-to-text if you have an NVIDIA graphics card. Takes a few minutes.
+4. **API key:** at platform.claude.com, buy the minimum $5 of credit and create an API key. Open `.env` in Notepad and paste it after `ANTHROPIC_API_KEY=`. Never share or commit this file.
+5. **Install VB-Audio Virtual Cable** (free, vb-audio.com/Cable). Restart afterward.
+
+## Route the audio
+
+1. Run `run.bat devices` (from a terminal in this folder) to see your mics, outputs and monitors.
+2. Copy `settings_local.example.py` to `settings_local.py` and set your devices there (it's gitignored and overrides `settings.py`):
+   ```python
+   OUTPUT_DEVICES = ["CABLE Input", "Headphones"]   # use names from the device list
+   MIC_DEVICE = "your mic's name"                   # or None for the Windows default
+   OBS_GAME_SOURCE = "Game Video Capture"           # your Game Capture source's name in OBS
+   ```
+3. **OBS:**
+   - Eyes: Tools → WebSocket Server Settings → tick *Enable WebSocket server*, then *Show Connect Info* and copy the Server Password into `.env` after `OBS_PASSWORD=`.
+   - Audio: add an *Audio Input Capture* of **CABLE Output**. That's the gremlin's voice.
+   - Avatar: add an **Image Reaction** source (OBS plugin) with an idle and a talking image, listening to CABLE Output.
+   - If you have your own avatar or VTuber model, keep it listening to your real mic, so each character only animates for its own voice.
+   - Caption (optional): a Text source with "Read from file" pointing at `captions.txt` in this folder.
+4. **Test for free:** `run.bat --dry-run` speaks canned lines with no API calls. Check that OBS hears it, the avatar flaps, and you hear it in your headphones.
+
+## Run it
+
+Double-click `run.bat`. Stay quiet for a second while it measures room noise, then talk to it. After you quit with `q`, press **R** to start it again (do this after switching games or editing settings or `persona.md`), or **Q** to close the window.
+
+| Key (type in the window, then Enter) | Does |
+|---|---|
+| Enter | make it say something now |
+| `m` | mute / unmute (also pauses screenshots) |
+| `s` | show spending so far |
+| `q` | quit |
+
+Saying "Gremlin" makes it answer right away.
+
+**Wear headphones.** With `HEADPHONES = True` it keeps listening while it talks, so you can interrupt it. On speakers it would hear itself. Set `HEADPHONES = False` if you must use speakers.
+
+**Privacy:** every 10 seconds a picture of your OBS game source (`OBS_GAME_SOURCE`) goes to Anthropic. Only that source: not your desktop, other windows, or popups on top of the game. If OBS is closed or the source is missing, it sends nothing (it never falls back to the whole screen). Anything drawn *inside* the game capture is still sent, and `m` pauses screenshots. `EYES_SOURCE = "monitor"` sends the whole `SCREEN_MONITOR` instead. Don't use it on a monitor with anything personal on it.
+
+## Memory
+
+- **During the stream:** every 4 minutes, older talk is folded into a short "earlier this stream" summary that goes with every line, so it can make callbacks from an hour ago.
+- **Between streams:** `memory.md` (made from `memory.example.md` on first run) is loaded at the start of each stream. **When you quit with `q` or Ctrl+C**, it rewrites the file with what happened: running jokes, nicknames, promises, game progress, its opinions, and the last 5 streams. Closing the window skips this.
+- **`memory.md` is yours to edit.** Fill in "About him", delete anything wrong or anything you don't want said on stream. It keeps your edits. Every rewrite backs up the previous version to `memory_backups/`.
+- It's told to record only stream-safe things (no health, family, money, addresses, private names).
+- **Per game:** at startup it reads which game you're playing from OBS's game capture (or `GAME` in `settings.py`) and loads `games/<game>.md`: where you are, your party/choices, what you're stuck on, and whether you want tips. On quit it updates that file too. Edit it by hand any time, e.g. write "okay with small tips" under *Hints*.
+- **No spoilers, no backseating:** it only talks about what you've reached on stream, and only gives advice when you ask (smallest hint first).
+- **How it "remembers":** Claude itself keeps nothing between calls. Every line it says is sent with the persona, `memory.md`, the game notes, the stream summary and the last ~2.5 minutes of talk. The fixed parts are cached, so resending them is cheap.
+- Cost: a few cents per stream.
+
+## Tuning
+
+Defaults are in `settings.py`. Put your own values in `settings_local.py` so they stay off GitHub and don't clash between computers.
+
+| Setting | Effect |
+|---|---|
+| `REPLY_CHANCE`, `COOLDOWN_SECONDS` | how chatty it is after you talk |
+| `IDLE_TALK_SECONDS` | how long you can be quiet before it fills the silence |
+| `PAUSE_SECONDS` | how long you pause before it answers. Lower is snappier but it may jump in mid-thought |
+| `EYES_EVERY_SECONDS`, `SCREEN_MAX_WIDTH` | how often and how sharply it sees the game |
+| `MODEL` | `claude-opus-5-5` is wittier, slower, ~20-40x the cost |
+| `SPEND_CAP_DOLLARS` | hard stop per session (default $1) |
+
+The personality lives in `persona.md`, made from `persona.example.md` on first run. It's gitignored, so your tuned version stays on your computer. Editing it changes more than any setting.
+
+## What stays on your computer
+
+These are gitignored and never go to GitHub: `.env` (keys), `settings_local.py`, `persona.md`, `memory.md`, `games/`, `logs/`, `memory_backups/`. Each has a committed starting point (`.env.example`, `settings_local.example.py`, `persona.example.md`, `memory.example.md`). They don't sync between computers either; copy them by hand if you want the same personality on both.
+
+## Cost and speed
+
+- **Prices** (Claude Haiku 5.5, checked 2026-12-01): $0.10 per million input tokens, $0.50 per million output. Each line reads ~2,000 tokens of recent conversation; each screenshot is ~1,000 tokens.
+- **Estimate:** about **$0.30–0.50 per 2-hour stream** talking nonstop with screenshots every 10 s. That's under $15 a month even streaming daily. The terminal shows the running total after every line, and the cap stops it cold.
+- **Delay:** roughly 2–4 seconds from when you stop talking to when it speaks. About half of that is the voice service, and a local voice on your GPU (e.g. Kokoro) is the next upgrade if that feels slow.
+
+## Session logs
+
+Everything you said, everything it said, and every screen description go to `logs/` with timestamps. Good for finding clip moments.
+
+## Mac
+
+`./run.sh` works the same way (`./run.sh --dry-run`, `./run.sh devices`). Speech-to-text runs on the CPU there, so set `WHISPER_MODEL = "base.en"`.
+
+## Development
+
+```bash
+.venv/bin/pytest -q
+.venv/bin/ruff check src tests settings.py
+```
+
+Specs are in `specs/`. Pure logic is in `src/cohost/banter.py` and unit-tested; the audio, screen and API code was tested end to end on the Mac with recorded speech and a fake API.
+
+## Known limitations
+
+- **English only** by default (`small.en` Whisper model).
+- **The game is detected once, at startup.** After switching games, quit and press R to restart.
+- **Memory saves only on a clean quit** (`q` or Ctrl+C). Closing the window skips it.
+- **Games set to "Run as administrator"** need OBS run as administrator too, or OBS's Game Capture (and so the co-host's eyes) sees nothing.
+- **edge-tts** uses Microsoft's free online read-aloud voices. It's not an official API and could change or stop working.
+- **No Twitch chat** reading yet. It only reacts to your voice and the game.
+- **Costs are estimates** from short tests, not long streams.
+
+## License
+
+MIT. See `LICENSE`. Use it, change it, share it; keep the copyright notice.

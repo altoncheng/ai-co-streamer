@@ -1,0 +1,149 @@
+"""Pure logic: what the co-host remembers, when it talks, and what it costs.
+
+No audio, no network. Everything here is unit-tested in tests/test_banter.py.
+"""
+
+from __future__ import annotations
+
+import re
+import threading
+from collections import deque
+from dataclasses import dataclass, field
+
+SCREEN = "[screen] "
+SELF = "[you said] "
+
+
+class Transcript:
+    """Rolling memory of the last `memory_seconds` of the stream. Thread-safe."""
+
+    def __init__(self, memory_seconds: float):
+        self.memory_seconds = memory_seconds
+        self._lines: deque[tuple[float, str]] = deque()
+        self._last_screen: float | None = None
+        self._expired: list[str] = []
+        self._lock = threading.Lock()
+
+    def add(self, text: str, now: float) -> None:
+        text = text.strip()
+        if text:
+            with self._lock:
+                self._lines.append((now, text))
+
+    def add_cohost(self, text: str, now: float) -> None:
+        self.add(SELF + text, now)
+
+    def add_screen(self, text: str, now: float) -> None:
+        if text.strip():
+            self.add(SCREEN + text.strip(), now)
+            self._last_screen = now
+
+    def has_screen_since(self, t: float) -> bool:
+        return self._last_screen is not None and self._last_screen > t
+
+    def text(self, now: float) -> str:
+        with self._lock:
+            self._prune(now)
+            return "\n".join(line for _, line in self._lines)
+
+    def take_expired(self, now: float) -> list[str]:
+        """Lines that aged out of the short window since the last call (for the summary)."""
+        with self._lock:
+            self._prune(now)
+            out, self._expired = self._expired, []
+            return out
+
+    def _prune(self, now: float) -> None:
+        while self._lines and now - self._lines[0][0] > self.memory_seconds:
+            self._expired.append(self._lines.popleft()[1])
+
+
+@dataclass
+class BanterPolicy:
+    """Decides whether the co-host speaks."""
+
+    cooldown_seconds: float
+    reply_chance: float
+    wake_words: list[str] = field(default_factory=list)
+    idle_seconds: float = 12.0
+    muted: bool = False
+    _last_reply: float | None = None
+
+    def mark_replied(self, now: float) -> None:
+        self._last_reply = now
+
+    @property
+    def last_reply(self) -> float:
+        return self._last_reply if self._last_reply is not None else 0.0
+
+    def heard_wake_word(self, latest: str) -> bool:
+        return any(
+            re.search(rf"\b{re.escape(w)}\b", latest, re.IGNORECASE) for w in self.wake_words
+        )
+
+    def should_reply(self, now: float, latest: str, roll: float, forced: bool = False) -> bool:
+        """After the streamer pauses. `roll` is random in [0, 1), passed in for testability."""
+        if self.muted:
+            return False
+        if forced or self.heard_wake_word(latest):
+            return True
+        if self._last_reply is not None and now - self._last_reply < self.cooldown_seconds:
+            return False
+        return roll < self.reply_chance
+
+    def should_idle_talk(self, now: float, last_heard: float, new_screen: bool) -> bool:
+        """When the streamer has gone quiet: comment on the game if something changed."""
+        if self.muted or not new_screen:
+            return False
+        if now - last_heard < self.idle_seconds:
+            return False
+        return self._last_reply is None or now - self._last_reply >= self.idle_seconds
+
+
+@dataclass
+class SpendTracker:
+    """Adds up dollars from API token usage and enforces a per-session cap. Thread-safe."""
+
+    cap_dollars: float
+    input_per_mtok: float
+    output_per_mtok: float
+    cache_read_per_mtok: float = 0.0
+    cache_write_per_mtok: float = 0.0
+    spent: float = 0.0
+    calls: int = 0
+    _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
+
+    def add(self, input_tokens: int, output_tokens: int,
+            cache_read_tokens: int = 0, cache_write_tokens: int = 0) -> None:
+        cost = (
+            input_tokens * self.input_per_mtok
+            + output_tokens * self.output_per_mtok
+            + cache_read_tokens * self.cache_read_per_mtok
+            + cache_write_tokens * self.cache_write_per_mtok
+        ) / 1_000_000
+        with self._lock:
+            self.calls += 1
+            self.spent += cost
+
+    @property
+    def over_cap(self) -> bool:
+        return self.spent >= self.cap_dollars
+
+
+_SENTENCE = re.compile(r"[^.!?]+[.!?]+|[^.!?]+$")
+
+
+def split_sentences(text: str) -> list[str]:
+    return [s.strip() for s in _SENTENCE.findall(text) if s.strip()]
+
+
+def trim_reply(text: str, max_sentences: int, name: str = "") -> str:
+    """Strip echoed labels and quotes, then keep at most N sentences."""
+    text = text.strip()
+    for label in (SELF.strip(), SCREEN.strip()):
+        if text.startswith(label):
+            text = text[len(label):].strip()
+    if name and text.lower().startswith(name.lower() + ":"):
+        text = text[len(name) + 1:].strip()
+    text = text.strip('"“”').strip()
+    return " ".join(split_sentences(text)[:max_sentences])

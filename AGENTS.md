@@ -25,6 +25,19 @@ Canonical rules for every AI agent working in this repo. `CLAUDE.md` and `GEMINI
 7. **Small commits.** One change per commit, message says what and why.
 8. **Learn from mistakes.** When an agent gets something wrong, add a rule to this file.
 
+## Branches and pull requests
+
+- **Straight to `main`:** docs, typos, settings defaults, one-line fixes.
+- **Branch + pull request:** any feature or behavior change, anything with a spec.
+  1. Branch from `main`: `feature/<short-name>` or `fix/<short-name>`.
+  2. Spec, tests, code, as above. Commit each working step.
+  3. Before opening the PR: `check.bat`, a dry run, and the `code-reviewer` agent against the spec. Fix what it finds.
+  4. The human pushes and opens the PR (`gh pr create --fill`). The template's checklist is the definition of done.
+  5. Review on the PR: `/code-review --comment <PR number>` posts findings as inline comments. The human reads the diff for intent, risk and privacy, not every line.
+  6. CI must pass. Squash-merge, delete the branch.
+- Agents never push, merge, or change repository settings; the human does.
+- Live-run results go in the PR description when the change touches audio, pacing, the API or OBS.
+
 ## Prototype vs production boundary (hard rule)
 
 - `experiments/` is the vibe-coding zone: no specs or tests required. `src/` may NEVER import from it.

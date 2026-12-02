@@ -1,6 +1,6 @@
 # AI Co-Streamer
 
-An AI co-host for live streams. It talks with you the whole stream, watches your game through OBS, and remembers your progress between streams.
+An AI co-host for live streams. It hangs out with you the whole stream, watches your game through OBS, and remembers your progress between streams.
 
 > **Status:** early, built for one streamer's setup and shared in case it's useful. Windows is the main target. Expect rough edges.
 
@@ -13,9 +13,9 @@ game screen → screenshot every 10 s → Haiku ──┤ "[screen] boss at half
         voice (edge-tts) → VB-Cable → OBS + gremlin avatar   (+ your headphones)
 ```
 
-It answers after most of your pauses, talks about the game when you go quiet, and shuts up mid-sentence when you start talking.
+It's comfortable with silence: it speaks when it has a question, an idea, a joke or something worth noticing, always answers when you talk to it, and stops mid-sentence when you start talking.
 
-Why it's built this way (model choice, cost, privacy): [docs/design-notes.md](docs/design-notes.md).
+Why it's built this way (model choice, cost, privacy): [docs/design-notes.md](docs/design-notes.md). What makes it good company: [docs/conversation.md](docs/conversation.md).
 
 ## Requirements
 
@@ -87,7 +87,7 @@ Defaults are in `settings.py`. Put your own values in `settings_local.py` so the
 | Setting | Effect |
 |---|---|
 | `REPLY_CHANCE`, `COOLDOWN_SECONDS` | how chatty it is after you talk |
-| `IDLE_TALK_SECONDS` | how long you can be quiet before it fills the silence |
+| `IDLE_TALK_SECONDS` | how long you can be quiet before it may comment on the game |
 | `PAUSE_SECONDS` | how long you pause before it answers. Lower is snappier but it may jump in mid-thought |
 | `EYES_EVERY_SECONDS`, `SCREEN_MAX_WIDTH` | how often and how sharply it sees the game |
 | `MODEL` | `claude-opus-5-5` is wittier, slower, ~20-40x the cost |
@@ -115,10 +115,10 @@ Everything you said, everything it said, and every screen description go to `log
 
 ## Development
 
-```bash
-.venv/bin/pytest -q
-.venv/bin/ruff check src tests settings.py
-```
+- `check.bat` (Windows) runs lint and tests. CI runs the same on every push.
+- Turn on the pre-commit hook once per clone: `git config core.hooksPath .githooks`. It blocks commits that include private files or an API key, or that fail lint or tests.
+- `run.bat eval` checks when the co-host chooses to talk, using a fixed set of situations (costs under a cent). Run it before and after editing `persona.md`.
+- How changes get checked: the "Checking work" section of `AGENTS.md`.
 
 Specs are in `specs/`. Pure logic is in `src/cohost/banter.py` and unit-tested; the audio, screen and API code was tested end to end on the Mac with recorded speech and a fake API.
 

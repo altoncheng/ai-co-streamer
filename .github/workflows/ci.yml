@@ -15,6 +15,6 @@ jobs:
         with: { python-version: "3.12" }
       - run: sudo apt-get update && sudo apt-get install -y libportaudio2
       - run: pip install -e ".[dev]"
-      - run: ruff check src tests settings.py
+      - run: ruff check src tests evals settings.py
       - run: pytest tests -q
 

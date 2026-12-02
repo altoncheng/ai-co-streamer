@@ -30,4 +30,7 @@ assets/avatar/*
 assets/make_chibi.py
 experiments/obs_setup.py
 CLAUDE.local.md
-.claude/
+.claude/*
+!.claude/agents/
+.claude/agents/*
+!.claude/agents/code-reviewer.md

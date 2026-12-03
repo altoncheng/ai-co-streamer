@@ -79,7 +79,7 @@ Personality research describes a person in layers: shared human design, stable t
 | Traits | Stable temperament | `character.md` | built |
 | Adaptations: strategies | How you deal with people | `persona.md`: when and how to talk | built |
 | Adaptations: goals | Current aims and concerns | One small want in the sheet | gap |
-| Live state | Mood, read of the other person | | spec: `specs/live-state.md` |
+| Live state | Mood, read of the other person | `src/cohost/state.py`: phase, a guess at him, a two-dial mood | built: `specs/live-state.md` |
 | Life story | Episodes and the story about them | Memories, `self` facts, insights; end-of-stream consolidation is its "sleep" | built |
 | Relationship | Closeness that deepens with time ([social penetration](https://www.wikipedia.org/wiki/Social_penetration_theory)) | | gap |
 | Context | Culture, setting, audience | The stream, the game, stream-safe norms; chat later | partly |
@@ -95,7 +95,7 @@ Further ideas from the same research, not yet specced: a humor style in the shee
   - after ~2 minutes without a word: a light check-in or comment, so it doesn't seem to have left (finding 8)
   - every ~6 minutes, in a calm moment: one reflective line from the stream so far: a feeling, a pattern, a callback (finding 10)
 - **It has a character of its own** (findings 11-16, `specs/character.md`): a short written canon (who it is, where it "lives", opinions, a harmless flaw, something it wants), openly an AI. It shares from it now and then when it connects to the moment. New things it says about itself are remembered, so the character stays consistent and grows across streams.
-- **It has a mood and reads the room** (findings 17-20, `specs/live-state.md`, draft): a mood that drifts with events and settles back, a best guess at how he's doing, and non-urgent lines saved for breakpoints. When he's frustrated it stays calm and on his side.
+- **It has a mood and reads the room** (findings 17-20, `specs/live-state.md`): a mood that drifts with events and settles back, a best guess at how he's doing, and non-urgent lines saved for breakpoints. When he's frustrated it stays calm and on his side.
 - **Questions are follow-ups**, about what was just said or done, and not every line (finding 5).
 - **Focus stays on the streamer and the game**, not the co-host's own bits (finding 6).
 - **No filler or narration.** No "nice", no describing what's obviously on screen (findings 3, 4).

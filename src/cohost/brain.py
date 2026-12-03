@@ -14,11 +14,11 @@ from .banter import (
     SpendTracker,
     build_line_prompt,
     is_pass,
-    split_big,
     split_sentences,
     trim_reply,
 )
 from .game import build_system
+from .state import parse_eyes
 
 EYES_PROMPT = (
     "You are the eyes of a live-stream co-host. In one short line (under 25 words), "
@@ -27,6 +27,13 @@ EYES_PROMPT = (
     "If nothing changed from the previous line, reply exactly: same. "
     'Start the line with "!" only for a big moment: the player dies or wins, a boss or '
     "major enemy appears, a big surprise or twist. Most lines aren't."
+)
+# Added when LIVE_STATE is on (specs/live-state.md).
+EYES_PHASES = (
+    " Then always one tag for the game's phase: [play] normal play, [tense] fight, chase, "
+    "timer or danger, [menu] menu, inventory, map or pause, [loading] loading screen, "
+    "[cutscene] cutscene or dialogue scene, [dead] death or game-over screen, [win] victory, "
+    "boss beaten or level clear. Example: ! [dead] Knocked off the ledge by the boss."
 )
 
 LABELS = """Each moment or memory is one line in exactly this format:
@@ -113,6 +120,7 @@ class Brain:
         self.system = persona
         self.game: str | None = None
         self.passes = 0  # times it chose to stay quiet
+        self.phase_tags = True  # eyes tag the game phase (settings.LIVE_STATE)
 
     def set_long_term_memory(self, memory: str, game: str | None = None,
                              game_notes: str = "") -> None:
@@ -121,9 +129,9 @@ class Brain:
         self.system = build_system(self.persona, memory, game, game_notes, self.character)
 
     def next_line(self, transcript: str, cue: str, earlier: str = "",
-                  moments: str = "") -> str | None:
+                  moments: str = "", right_now: str = "") -> str | None:
         """Return a spoken line, or None to stay quiet (passed, error, refusal, empty)."""
-        prompt = build_line_prompt(earlier, moments, transcript, CUES[cue])
+        prompt = build_line_prompt(earlier, moments, transcript, CUES[cue], right_now)
         response = self._call(
             self.model,
             # Persona + long-term memory never change during a stream: mark them cacheable.
@@ -140,18 +148,18 @@ class Brain:
         return trim_reply(text, self.max_sentences, name=self.name) or None
 
     def line_stream(self, transcript: str, cue: str, earlier: str = "",
-                    moments: str = "") -> Iterator[str]:
+                    moments: str = "", right_now: str = "") -> Iterator[str]:
         """Like next_line, but yields each sentence as soon as it's written, so the voice can
         start early. Yields nothing to stay quiet. specs/streamed-voice.md"""
         if not self.model.startswith("claude-haiku"):
             # Other models go through the fallback beta, which isn't streamed here.
-            line = self.next_line(transcript, cue, earlier, moments)
+            line = self.next_line(transcript, cue, earlier, moments, right_now)
             yield from split_sentences(line or "")
             return
         kwargs = self._kwargs(
             self.model,
             system=[{"type": "text", "text": self.system, "cache_control": {"type": "ephemeral"}}],
-            content=build_line_prompt(earlier, moments, transcript, CUES[cue]))
+            content=build_line_prompt(earlier, moments, transcript, CUES[cue], right_now))
         sentences = SentenceStream(self.max_sentences, name=self.name)
         quiet = False  # passed: keep reading (so the cost is counted) but say nothing
         first = True
@@ -187,7 +195,7 @@ class Brain:
                                          "data": base64.standard_b64encode(jpeg).decode()}},
             {"type": "text", "text": f"Previous line: {previous or '(none)'}"},
         ]
-        system = EYES_PROMPT
+        system = EYES_PROMPT + (EYES_PHASES if getattr(self, "phase_tags", True) else "")
         if self.game:
             system += (f" The game is {self.game}. Use its proper names for what you see, but "
                        "describe only what's visible; never add story from outside knowledge.")
@@ -195,7 +203,7 @@ class Brain:
         if response is None:
             return None
         text = "".join(b.text for b in response.content if b.type == "text").strip()
-        body, _ = split_big(text)  # "!same" is still "same"
+        body, _, _ = parse_eyes(text)  # "! [menu] same" is still "same"
         if not body or body.lower().rstrip(".") == "same":
             return None
         return text
@@ -321,14 +329,14 @@ class FakeBrain:
         return None
 
     def next_line(self, transcript: str, cue: str, earlier: str = "",
-                  moments: str = "") -> str | None:
+                  moments: str = "", right_now: str = "") -> str | None:
         if cue != "direct" and random.random() < 0.5:
             self.passes += 1  # stays quiet sometimes, like the real one
             return None
         return random.choice(self.LINES)
 
     def line_stream(self, transcript: str, cue: str, earlier: str = "",
-                    moments: str = "") -> Iterator[str]:
+                    moments: str = "", right_now: str = "") -> Iterator[str]:
         yield from split_sentences(self.next_line(transcript, cue) or "")
 
     def summarize(self, *args, **kwargs) -> str | None:

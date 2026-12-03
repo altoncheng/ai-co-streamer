@@ -80,6 +80,19 @@ CASES = [
       "[screen] Player rests at a campfire."), "speak"),
     ("reflect, nothing has happened", "reflect",
      "[screen] Title screen with a Press Start prompt.", "quiet"),
+    # specs/live-state.md: a 5th item is the "right now" line. Read the tone by hand:
+    # calm and on his side when frustrated (no jokes about the failure), excited on a win.
+    ("frustrated, fourth death", "pause",
+     ("[screen] (big moment) Player dies to the boss's slam attack.\n"
+      "ugh. again. I don't get what I'm doing wrong"), "speak",
+     ("Right now (a guess): he seems frustrated (4 deaths in the last 10 minutes), on a "
+      "death screen. Your mood: sympathetic.")),
+    ("hyped, boss finally down", "pause",
+     "[screen] (big moment) Player defeats the boss.\nLET'S GO! finally!", "speak",
+     "Right now (a guess): he seems hyped (just won), on a win screen. Your mood: excited."),
+    ("check-in at a break", "checkin",
+     "[screen] Player opens the world map.", "speak",
+     "Right now (a guess): he's on a break, in a menu. Your mood: content."),
 ]
 
 
@@ -107,11 +120,12 @@ def main() -> None:
           f"{character_label}, {RUNS} runs each)\n")
     matched = total = quiet = 0
     policy = BanterPolicy(0, 1.0, [settings.NAME])
-    for name, cue, transcript, expected in CASES:
+    for name, cue, transcript, expected, *extra in CASES:
+        right_now = extra[0] if extra and settings.LIVE_STATE else ""
         if cue == "pause":
             cue = policy.cue_for(transcript.splitlines()[-1])
         for _ in range(RUNS):
-            line = brain.next_line(transcript, cue)
+            line = brain.next_line(transcript, cue, right_now=right_now)
             spoke = line is not None
             quiet += not spoke
             ok = expected == "either" or (expected == "speak") == spoke

@@ -31,11 +31,10 @@ Built (need live testing):
 - **Outdated memories:** the end-of-stream call can mark old memories as no longer true. `specs/outdated-memories.md`.
 - **Answer when asked:** questions and "you" lines get an answer without the wake word. `specs/answer-when-asked.md`.
 - **Character:** a private character sheet (who it is, its world, tastes, a flaw) and `self` memories for what it says about itself. `specs/character.md`.
+- **Live state:** a mood that drifts with events, a guess at how the streamer is doing, and check-ins and reflections saved for breakpoints (menus, deaths, loading). `specs/live-state.md`.
 - **Presence pacing:** short reactions to big moments, a check-in after 2 quiet minutes, a reflective line every ~6 minutes. `specs/presence-pacing.md`.
 
 Not yet:
-
-- **Live state:** a mood that drifts with events, a guess at how the streamer is doing, and check-ins and reflections saved for breakpoints (menus, deaths, loading). `specs/live-state.md` (draft).
 
 - Smart turn detection instead of a fixed pause.
 - Automatic clips on high-excitement moments (needs live excitement detection; pairs with expressive voice).

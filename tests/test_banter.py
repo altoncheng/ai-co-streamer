@@ -141,6 +141,25 @@ def test_idle_respects_own_last_line():
     assert p.should_idle_talk(now=28, last_heard=0, new_screen=True)
 
 
+def test_idle_waits_after_staying_quiet():
+    # A pass doesn't count as a reply; it must still stop it asking again every loop.
+    p = make_policy(idle_seconds=12)
+    p.mark_idle_try(now=20)
+    assert not p.should_idle_talk(now=21, last_heard=0, new_screen=True)
+    assert not p.should_idle_talk(now=31, last_heard=0, new_screen=True)
+    assert p.should_idle_talk(now=32, last_heard=0, new_screen=True)
+
+
+def test_idle_new_screen_counts_from_last_try():
+    p = make_policy(idle_seconds=12)
+    assert p.idle_since == 0.0
+    p.mark_replied(now=10)
+    p.mark_idle_try(now=40)
+    assert p.idle_since == 40
+    p.mark_replied(now=50)
+    assert p.idle_since == 50
+
+
 def test_idle_muted():
     p = make_policy(idle_seconds=12)
     p.muted = True

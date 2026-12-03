@@ -108,13 +108,24 @@ class BanterPolicy:
     idle_seconds: float = 12.0
     muted: bool = False
     _last_reply: float | None = None
+    _last_idle_try: float | None = None
 
     def mark_replied(self, now: float) -> None:
         self._last_reply = now
 
+    def mark_idle_try(self, now: float) -> None:
+        """It considered an idle comment (spoken or not). Without this, a pass leaves the idle
+        check true, and it asks the API again on every loop."""
+        self._last_idle_try = now
+
     @property
     def last_reply(self) -> float:
         return self._last_reply if self._last_reply is not None else 0.0
+
+    @property
+    def idle_since(self) -> float:
+        """Only screen changes after this are new for an idle comment."""
+        return max(self.last_reply, self._last_idle_try or 0.0)
 
     def heard_wake_word(self, latest: str) -> bool:
         return any(
@@ -137,7 +148,7 @@ class BanterPolicy:
             return False
         if now - last_heard < self.idle_seconds:
             return False
-        return self._last_reply is None or now - self._last_reply >= self.idle_seconds
+        return now - self.idle_since >= self.idle_seconds
 
 
 @dataclass

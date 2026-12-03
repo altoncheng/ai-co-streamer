@@ -34,6 +34,26 @@ People who are together for a while, riding in a car or watching someone play, a
 **10. Closeness grows from gradually deeper sharing.**
 Pairs who took turns sharing steadily more personal things felt much closer afterward than pairs who made small talk for the same time ([Aron et al., 1997](https://doi.org/10.1177/0146167297234003), the origin of the "36 questions"). For a co-host, the deeper lines (a feeling, a pattern noticed over the stream, a callback) are what make it feel like a friend, but they come now and then, after a lull, not during the action.
 
+## Personality and identity
+
+**11. A chatbot that shares about itself gets shared with.**
+In a weeks-long study, a chatbot that disclosed things about itself drew deeper self-disclosure from people, and raised how close they felt to it and how much they enjoyed talking with it. Versions without self-disclosure didn't ([Lee et al., CHI 2020, "I Hear You, I Feel You"](https://dblp.uni-trier.de/rec/conf/chi/LeeYHF20.html)). A co-host with nothing of its own to share can only ask and react. A background, opinions and a life of its own give it something to offer back, which matters most for the deeper lines (finding 10). Balance with finding 6: it shares when it connects to what's happening, then hands the focus back.
+
+**12. A short seed identity anchors believable behavior.**
+Stanford's *generative agents* each start from one paragraph describing who they are (identity, occupation, relationships). Everything else, including memories, reflections and plans, grows from that seed ([Park et al., 2023](https://arxiv.org/abs/2304.03442)). Anthropic's own guidance says the same for Claude: a role in the system prompt, with personality, backstory and motivation, gives it more to work with ([Give Claude a role](https://docs.anthropic.com/en/docs/give-claude-a-role), [Keep Claude in character](https://docs.anthropic.com/en/docs/test-and-evaluate/strengthen-guardrails/keep-claude-in-character)).
+
+**13. Over long chats, characters drift; fixed facts keep them steady.**
+Role-play models slowly lose their character's knowledge, style and consistency over long conversations ([Persistent Personas?, 2025](https://arxiv.org/pdf/2512.12775)). This co-host sends each line as a fresh call with the persona at the top, so it doesn't drift the same way. Its risk is the opposite: each call can make up different details about itself (where it lives, what it likes). The fix is a written canon, plus remembering any new detail it says out loud.
+
+**14. For an AI streamer, consistency is what makes it feel real.**
+Studies of the AI VTuber Neuro-sama's fans find that viewers locate authenticity in a *consistent persona*, not in a human behind it. Glitches and odd moments get reinterpreted as character traits, and fans build lore together with the AI over time ([Ye et al., 2025](https://arxiv.org/abs/2509.10427); [viewer perceptions study, 2025](https://arxiv.org/abs/2509.20817)). A character should have room to grow on stream, and what it becomes should stick.
+
+**15. A small flaw makes a capable character likable.**
+In Aronson's classic study, a highly capable person who made a clumsy blunder was liked *more*. An average person who did the same was liked less ([Pratfall effect](https://en.wikipedia.org/wiki/Pratfall_effect)). The effect depends on the observer and the blunder, so take it as a guide, not a rule. A co-host that's genuinely helpful can afford a harmless, recurring weakness (overconfident about its sense of direction, terrible at one genre), and it reads as charm.
+
+**16. Be an AI with a life, not a fake human.**
+Critics warn that chatbots posing with human experiences ("counterfeit people") exploit trust ([Public Citizen, 2023](https://www.citizen.org/article/chatbots-are-not-people-dangerous-human-like-anthropomorphic-ai-report/)). The most successful AI streamer is openly an AI, and viewers like it for that (finding 14). So the backstory should be an AI's life: where it lives (his computer), what it's watched, its opinions and quirks. No human childhood, body or job it never had.
+
 ## How this shapes the co-host
 
 - **It may stay silent.** After a pause, the model either speaks or replies `(pass)`. It speaks only with a real question, an idea, a joke worth making, or an insight about what it heard or saw. Being spoken to directly always gets an answer (`specs/answer-when-asked.md`).
@@ -42,6 +62,7 @@ Pairs who took turns sharing steadily more personal things felt much closer afte
   - any time: a short reaction to a big moment (death, win, boss, surprise), a few words (finding 9)
   - after ~2 minutes without a word: a light check-in or comment, so it doesn't seem to have left (finding 8)
   - every ~6 minutes, in a calm moment: one reflective line from the stream so far: a feeling, a pattern, a callback (finding 10)
+- **It has a character of its own** (findings 11-16, `specs/character.md`): a short written canon (who it is, where it "lives", opinions, a harmless flaw, something it wants), openly an AI. It shares from it now and then when it connects to the moment. New things it says about itself are remembered, so the character stays consistent and grows across streams.
 - **Questions are follow-ups**, about what was just said or done, and not every line (finding 5).
 - **Focus stays on the streamer and the game**, not the co-host's own bits (finding 6).
 - **No filler or narration.** No "nice", no describing what's obviously on screen (findings 3, 4).

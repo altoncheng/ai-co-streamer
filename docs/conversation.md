@@ -25,10 +25,23 @@ People who ask more questions, especially follow-up questions about what the oth
 **7. Show you heard by using what was said.**
 Short acknowledgments ("mm-hm") signal attention but carry little ([Backchannel](https://www.wikipedia.org/wiki/Backchanneling)). Listening comes through more when the reply picks up something specific that was just said ([Collins, via UCLA Anderson Review](https://anderson-review.ucla.edu/the-listening-gap-speakers-assume-theyre-heard-the-spoken-to-often-feign-attentiveness/)).
 
+**8. Sharing an activity is a "continuing state of incipient talk".**
+People who are together for a while, riding in a car or watching someone play, aren't in one long conversation. They're in a state where talk can start or stop at any moment without greetings or closings, so silences aren't gaps that need filling ([Schegloff & Sacks, 1973, "Opening up closings"](https://doi.org/10.1515/semi.1973.8.4.289)). What breaks it is not silence but seeming absent: not answering, or not reacting when something happens.
+
+**9. Small reactions to events show you're there.**
+"Oof", "whoa", "oops": Goffman called these *response cries*, short sounds tied to an event that let others see you're following along, without starting a conversation ([Goffman, 1978, "Response cries"](https://doi.org/10.2307/413235)). This is the cheapest way to stay present: a few words at the moment it matters, not a sentence.
+
+**10. Closeness grows from gradually deeper sharing.**
+Pairs who took turns sharing steadily more personal things felt much closer afterward than pairs who made small talk for the same time ([Aron et al., 1997](https://doi.org/10.1177/0146167297234003), the origin of the "36 questions"). For a co-host, the deeper lines (a feeling, a pattern noticed over the stream, a callback) are what make it feel like a friend, but they come now and then, after a lull, not during the action.
+
 ## How this shapes the co-host
 
-- **It may stay silent.** After a pause, the model either speaks or replies `(pass)`. It speaks only with a real question, an idea, a joke worth making, or an insight about what it heard or saw. Being spoken to directly always gets an answer.
+- **It may stay silent.** After a pause, the model either speaks or replies `(pass)`. It speaks only with a real question, an idea, a joke worth making, or an insight about what it heard or saw. Being spoken to directly always gets an answer (`specs/answer-when-asked.md`).
 - **Silence is the default during play.** When the streamer is quiet, it only speaks if something on screen is worth it (finding 3), and less often (longer idle wait).
+- **The longer it's been quiet, the lower the bar** (findings 8-10, `specs/presence-pacing.md`):
+  - any time: a short reaction to a big moment (death, win, boss, surprise), a few words (finding 9)
+  - after ~2 minutes without a word: a light check-in or comment, so it doesn't seem to have left (finding 8)
+  - every ~6 minutes, in a calm moment: one reflective line from the stream so far: a feeling, a pattern, a callback (finding 10)
 - **Questions are follow-ups**, about what was just said or done, and not every line (finding 5).
 - **Focus stays on the streamer and the game**, not the co-host's own bits (finding 6).
 - **No filler or narration.** No "nice", no describing what's obviously on screen (findings 3, 4).

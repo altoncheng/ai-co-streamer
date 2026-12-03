@@ -178,6 +178,75 @@ def test_asked_cue_answers_but_may_pass():
     assert "answer him" in CUES["asked"] and "(pass)" in CUES["asked"]
 
 
+# --- presence pacing: specs/presence-pacing.md --------------------------------
+
+def test_split_big_moment():
+    from cohost.banter import split_big
+    assert split_big("! Player dies to the boss.") == ("Player dies to the boss.", True)
+    assert split_big("!Boss appears") == ("Boss appears", True)
+    assert split_big("Player walks along a path.") == ("Player walks along a path.", False)
+    assert split_big("He says hi! Then leaves.") == ("He says hi! Then leaves.", False)
+
+
+def test_policy_react_when_free():
+    p = make_policy(cooldown_seconds=6)
+    assert p.should_react(now=105, moment_at=100)
+
+
+def test_policy_react_not_during_cooldown_or_muted():
+    p = make_policy(cooldown_seconds=6)
+    p.mark_replied(now=100)
+    assert not p.should_react(now=103, moment_at=102)
+    assert p.should_react(now=107, moment_at=102)
+    p.muted = True
+    assert not p.should_react(now=200, moment_at=199)
+
+
+def test_policy_react_window():
+    p = make_policy(react_window=8)
+    assert p.should_react(now=108, moment_at=100)
+    assert not p.should_react(now=109, moment_at=100)
+
+
+def test_policy_idle_cue_check_in():
+    p = make_policy(check_in_seconds=120, started=0)
+    p.mark_replied(now=100)
+    assert p.idle_cue(now=219) == "idle"
+    assert p.idle_cue(now=220) == "checkin"
+    fresh = make_policy(check_in_seconds=120, started=1000)
+    assert fresh.idle_cue(now=1100) == "idle"  # counts from the stream start
+    assert fresh.idle_cue(now=1120) == "checkin"
+
+
+def test_policy_idle_cue_reflect():
+    p = make_policy(check_in_seconds=120, reflect_seconds=360, started=0)
+    p.mark_replied(now=300)
+    assert p.idle_cue(now=359) == "idle"
+    assert p.idle_cue(now=360) == "reflect"  # beats check-in and idle
+    p.mark_reflected(now=400)
+    p.mark_replied(now=400)
+    assert p.idle_cue(now=450) == "idle"
+    assert p.idle_cue(now=759) == "checkin"
+    assert p.idle_cue(now=760) == "reflect"
+
+
+def test_policy_idle_cue_off():
+    p = make_policy(check_in_seconds=0, reflect_seconds=0, started=0)
+    assert p.idle_cue(now=10_000) == "idle"
+
+
+def test_presence_cues_allow_pass():
+    from cohost.banter import CUES
+    for cue in ["react", "checkin", "reflect"]:
+        assert "(pass)" in CUES[cue], cue
+    assert "never invent" in CUES["reflect"].lower()
+
+
+def test_eyes_prompt_marks_big_moments():
+    from cohost.brain import EYES_PROMPT
+    assert '"!"' in EYES_PROMPT
+
+
 def test_idle_waits_after_staying_quiet():
     # A pass doesn't count as a reply; it must still stop it asking again every loop.
     p = make_policy(idle_seconds=12)

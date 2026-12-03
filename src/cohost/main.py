@@ -17,7 +17,7 @@ from pathlib import Path
 
 import settings
 
-from .banter import BanterPolicy, SpendTracker, Transcript
+from .banter import BanterPolicy, SpendTracker, Transcript, split_big
 from .brain import Brain, FakeBrain
 from .clips import heard_clip, save_replay
 from .ears import Ears, Transcriber
@@ -78,7 +78,10 @@ def main() -> None:
                       settings.MAX_SENTENCES, spend, settings.EYES_MODEL)
     policy = BanterPolicy(settings.COOLDOWN_SECONDS, settings.REPLY_CHANCE,
                           wake_words(settings.NAME, settings.WAKE_WORDS),
-                          settings.IDLE_TALK_SECONDS)
+                          settings.IDLE_TALK_SECONDS,
+                          check_in_seconds=settings.CHECK_IN_SECONDS,
+                          reflect_seconds=settings.REFLECT_EVERY_SECONDS,
+                          started=time.time())
     transcript = Transcript(settings.MEMORY_SECONDS)
     ears = Ears(settings.PAUSE_SECONDS, settings.MIC_SENSITIVITY, settings.MIC_DEVICE)
     transcriber = Transcriber(settings.WHISPER_MODEL, settings.WHISPER_DEVICE,
@@ -142,7 +145,14 @@ def main() -> None:
             log.write(f"{datetime.now():%H:%M:%S} {line}\n")
             log.flush()
 
+    big_moment: list[float] = []  # when the eyes last saw a big moment (specs/presence-pacing.md)
+
     def on_screen(line: str) -> None:
+        line, big = split_big(line)
+        if big:
+            line = f"(big moment) {line}"
+            if settings.REACT_TO_BIG_MOMENTS:
+                big_moment[:] = [time.time()]
         transcript.add_screen(line, time.time())
         print(f"  [screen] {line}")
         write_log(f"[screen] {line}")
@@ -204,8 +214,11 @@ def main() -> None:
         if not said:
             return
         line = " ".join(said)
+        if cue == "reflect":
+            policy.mark_reflected(time.time())
         transcript.add_cohost(line if finished else line + " (he cut you off)", time.time())
-        write_log(f"{settings.NAME}: {line}" + ("" if finished else " [cut off]"))
+        tag = f" [{cue}]" if cue in ("react", "checkin", "reflect") else ""
+        write_log(f"{settings.NAME}{tag}: {line}" + ("" if finished else " [cut off]"))
         caption.clear_later()
 
     def clip() -> None:
@@ -271,10 +284,16 @@ def main() -> None:
                 latest, pending = pending, ""
                 if policy.should_reply(now, latest, random.random()):
                     start_talking(policy.cue_for(latest))
+            elif big_moment:
+                moment_at = big_moment.pop()
+                if policy.should_react(now, moment_at):
+                    start_talking("react")
+                elif now - moment_at <= policy.react_window:
+                    big_moment[:] = [moment_at]  # in the cooldown: still fresh, try again
             elif policy.should_idle_talk(now, last_heard,
                                          transcript.has_screen_since(policy.idle_since)):
                 policy.mark_idle_try(now)
-                start_talking("idle")
+                start_talking(policy.idle_cue(now))
 
     except KeyboardInterrupt:
         pass

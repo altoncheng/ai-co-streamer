@@ -23,7 +23,9 @@ EYES_PROMPT = (
     "You are the eyes of a live-stream co-host. In one short line (under 25 words), "
     "say what's happening in this game right now that's worth reacting to: actions, "
     "mistakes, danger, wins, menus, deaths, notable text. Be concrete. "
-    "If nothing changed from the previous line, reply exactly: same."
+    "If nothing changed from the previous line, reply exactly: same. "
+    'Start the line with "!" only for a big moment: the player dies or wins, a boss or '
+    "major enemy appears, a big surprise or twist. Most lines aren't."
 )
 
 LABELS = """Each moment or memory is one line in exactly this format:

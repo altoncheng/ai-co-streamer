@@ -35,6 +35,8 @@ Built (need live testing):
 
 Not yet:
 
+- **Live state:** a mood that drifts with events, a guess at how the streamer is doing, and check-ins and reflections saved for breakpoints (menus, deaths, loading). `specs/live-state.md` (draft).
+
 - Smart turn detection instead of a fixed pause.
 - Automatic clips on high-excitement moments (needs live excitement detection; pairs with expressive voice).
 - Keyword-triggered memories.

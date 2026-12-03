@@ -54,6 +54,38 @@ In Aronson's classic study, a highly capable person who made a clumsy blunder wa
 **16. Be an AI with a life, not a fake human.**
 Critics warn that chatbots posing with human experiences ("counterfeit people") exploit trust ([Public Citizen, 2023](https://www.citizen.org/article/chatbots-are-not-people-dangerous-human-like-anthropomorphic-ai-report/)). The most successful AI streamer is openly an AI, and viewers like it for that (finding 14). So the backstory should be an AI's life: where it lives (his computer), what it's watched, its opinions and quirks. No human childhood, body or job it never had.
 
+## Mood and timing
+
+**17. Moods are not emotions.**
+An emotion is a short reaction to something specific; a mood lasts longer, is milder, and colors everything for a while. Duration and cause are the distinctions both researchers and ordinary people name most often ([Beedie, Terry & Lane, 2005](https://research.aber.ac.uk/en/publications/distinctions-between-emotion-and-mood/)). The co-host already has emotions in this sense (a reaction to a big moment) but no mood: every line starts from zero.
+
+**18. Two dials describe most feelings.**
+Feelings can be placed on two independent axes: how pleasant (valence) and how energized (arousal). Excited, calm, tense and down sit at the four corners ([Russell, 1980, "A circumplex model of affect"](https://pdodds.w3.uvm.edu/research/papers/others/1980/russell1980a.pdf)). Two numbers are enough for a co-host's mood, and they map directly onto a voice's energy later.
+
+**19. Feelings spread, but good support is calm concern, not copied distress.**
+People automatically mimic each other's expressions and converge emotionally ([Hatfield, Cacioppo & Rapson, 1993, "Emotional contagion"](https://www.psychologicalscience.org/journals/current-directions/1467-8721.ep10770953/)). But feeling *for* someone (empathic concern) differs from being upset *with* them (personal distress), and they motivate different behavior ([Batson, Fultz & Schoenrade, 1987](https://pubmed.ncbi.nlm.nih.gov/3572705/)). So: share his excitement; when he's frustrated, be calm and on his side rather than frustrated too.
+
+**20. Interrupt at breakpoints.**
+Interruptions at natural breakpoints in a task cause much less annoyance and frustration than mid-task ones: in one study, 56% less annoyance at the best moments than at the worst ([Adamczyk & Bailey, CHI 2004](https://hci.rwth-aachen.de/materials/conferences/CHI2004/1p271.pdf); [Iqbal & Bailey, CHI 2005](https://www.interruptions.net/literature/Iqbal-CHI05-p1489-iqbal.pdf)). In a game the breakpoints are easy to see: menus, loading screens, deaths, wins, cutscene endings. Non-urgent lines (check-ins, reflections) belong there, not in the middle of a fight.
+
+## How the pieces fit: a layered mind
+
+Personality research describes a person in layers: shared human design, stable traits, characteristic adaptations (goals, values, strategies), a self-defining life story, all shaped by culture and context ([McAdams & Pals, 2006, "A new Big Five"](https://www2.psych.ubc.ca/~dpaulhus/TEACH/567_2019/week.1/readings/McAdams&Pals.pdf)). Memory research adds that knowing *who you are* is stored apart from remembering *what happened* ([Klein, Loftus & Kihlstrom, 1996](https://acnpsearch.tweb-dev.unibo.it/singlejournalindex/19696415)), that memories are rebuilt at each recall, shaped by current goals ([Conway & Pleydell-Pearce, 2000](https://research-information.bris.ac.uk/en/publications/the-construction-of-autobiographical-memories-in-the-self-memory-/)), and that sleep turns the day into lasting, reshaped memory ([Diekelmann & Born, 2010](https://www.doi.org/10.1038/NRN2762)). Language-agent designs borrow the same map: working, episodic, semantic and procedural memory ([Sumers et al., 2023, CoALA](https://arxiv.org/abs/2309.02427)).
+
+| Layer | In people | In the co-host | Status |
+|---|---|---|---|
+| Shared design | What all humans share | The model, plus the hard lines in the persona | built |
+| Senses and working memory | Perception, what's in mind now | Ears, eyes, the last few minutes of transcript | built |
+| Traits | Stable temperament | `character.md` | built |
+| Adaptations: strategies | How you deal with people | `persona.md`: when and how to talk | built |
+| Adaptations: goals | Current aims and concerns | One small want in the sheet | gap |
+| Live state | Mood, read of the other person | | spec: `specs/live-state.md` |
+| Life story | Episodes and the story about them | Memories, `self` facts, insights; end-of-stream consolidation is its "sleep" | built |
+| Relationship | Closeness that deepens with time ([social penetration](https://www.wikipedia.org/wiki/Social_penetration_theory)) | | gap |
+| Context | Culture, setting, audience | The stream, the game, stream-safe norms; chat later | partly |
+
+Further ideas from the same research, not yet specced: a humor style in the sheet (affiliative and self-enhancing humor go with well-being, aggressive and self-defeating don't: [humor styles](https://en.wikipedia.org/wiki/Humor_styles)); a short Big Five line, since models can be given a trait profile by prompt ([Serapio-García et al., 2023](https://arxiv.org/abs/2307.00184v4)), though they drift toward agreeable profiles; a sense of time since the last stream; noting which bits landed.
+
 ## How this shapes the co-host
 
 - **It may stay silent.** After a pause, the model either speaks or replies `(pass)`. It speaks only with a real question, an idea, a joke worth making, or an insight about what it heard or saw. Being spoken to directly always gets an answer (`specs/answer-when-asked.md`).
@@ -63,6 +95,7 @@ Critics warn that chatbots posing with human experiences ("counterfeit people") 
   - after ~2 minutes without a word: a light check-in or comment, so it doesn't seem to have left (finding 8)
   - every ~6 minutes, in a calm moment: one reflective line from the stream so far: a feeling, a pattern, a callback (finding 10)
 - **It has a character of its own** (findings 11-16, `specs/character.md`): a short written canon (who it is, where it "lives", opinions, a harmless flaw, something it wants), openly an AI. It shares from it now and then when it connects to the moment. New things it says about itself are remembered, so the character stays consistent and grows across streams.
+- **It has a mood and reads the room** (findings 17-20, `specs/live-state.md`, draft): a mood that drifts with events and settles back, a best guess at how he's doing, and non-urgent lines saved for breakpoints. When he's frustrated it stays calm and on his side.
 - **Questions are follow-ups**, about what was just said or done, and not every line (finding 5).
 - **Focus stays on the streamer and the game**, not the co-host's own bits (finding 6).
 - **No filler or narration.** No "nice", no describing what's obviously on screen (findings 3, 4).

@@ -15,18 +15,31 @@ SELF = "[you said] "
 
 PASS = "(pass)"
 _ONLY_SPEAK = (
-    "Only speak if you have one of these: a question you actually want answered (usually a "
-    "follow-up on what he just said or did), an idea, a joke worth making, or a real insight "
-    "about what you heard or saw. Comfortable silence is good; a friend watching doesn't "
+    "Only speak if you have one of these: an answer to something he asked or wondered about, "
+    "a question you actually want answered (usually a follow-up on what he just said or did), "
+    "an idea, a joke worth making, or a real insight about what you heard or saw. "
+    "Comfortable silence is good; a friend watching doesn't "
     "comment on everything. Don't state the obvious or just agree. If you have nothing like "
     f"that, reply exactly: {PASS}"
 )
 CUES = {
     "direct": "He just spoke to you directly. Answer him.",
+    "asked": ("He may be talking to you: he asked a question or said \"you\". If he's asking "
+              "or telling you something, answer him. If he's talking to himself, his chat or "
+              f"someone else: {_ONLY_SPEAK}"),
     "reply": f"He just paused. {_ONLY_SPEAK}",
     "idle": ("He's been quiet for a while, playing. Only speak if something on screen is "
              f"genuinely worth a comment. {_ONLY_SPEAK}"),
 }
+# A question (Whisper adds the "?") or "you"/"your"/"ya": he may be talking to the co-host.
+_ADDRESSED = re.compile(r"\?|\b(?:you(?:rs?|rself)?|ya)\b", re.IGNORECASE)
+
+
+def looks_addressed(text: str) -> bool:
+    """Speech that might be aimed at the co-host. The model makes the final call (CUES)."""
+    return bool(_ADDRESSED.search(text))
+
+
 _PASS_WORDS = {"pass", "silence", "silent", "stay quiet", "nothing", "..."}
 
 
@@ -132,11 +145,17 @@ class BanterPolicy:
             re.search(rf"\b{re.escape(w)}\b", latest, re.IGNORECASE) for w in self.wake_words
         )
 
+    def cue_for(self, latest: str) -> str:
+        """Which CUES entry fits what he just said."""
+        if self.heard_wake_word(latest):
+            return "direct"
+        return "asked" if looks_addressed(latest) else "reply"
+
     def should_reply(self, now: float, latest: str, roll: float, forced: bool = False) -> bool:
         """After the streamer pauses. `roll` is random in [0, 1), passed in for testability."""
         if self.muted:
             return False
-        if forced or self.heard_wake_word(latest):
+        if forced or self.heard_wake_word(latest) or looks_addressed(latest):
             return True
         if self._last_reply is not None and now - self._last_reply < self.cooldown_seconds:
             return False

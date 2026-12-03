@@ -64,7 +64,7 @@ Double-click `run.bat`. Stay quiet for a second while it measures room noise, th
 | `s` | show spending so far |
 | `q` | quit |
 
-Saying "Gremlin" makes it answer right away.
+Saying "Gremlin" makes it answer right away. A question or "you" counts too: it always hears those out and answers if you were talking to it, but stays quiet for "you know" filler or talk aimed at chat.
 
 **Clips:** say "clip that" (or type `c`) and OBS saves its replay buffer, the last minute or so of the stream, to your recordings folder. Turn the replay buffer on once in OBS > Settings > Output > Replay Buffer, and press Start Replay Buffer before streaming. Each clip is marked `[clip]` in the session log.
 

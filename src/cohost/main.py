@@ -23,7 +23,7 @@ from .clips import heard_clip, save_replay
 from .ears import Ears, Transcriber
 from .eyes import Eyes, make_grab
 from .game import detect_game, obs_connect, pick_game, slug
-from .localfiles import copy_if_missing, wake_words
+from .localfiles import copy_if_missing, load_character, wake_words
 from .memory import LongTermMemory, StreamSummary
 from .memstore import (
     KeyMoments,
@@ -70,12 +70,21 @@ def main() -> None:
         print(f"  [persona] made {settings.PERSONA_FILE} from persona.example.md; edit it freely")
     persona = persona_path.read_text(encoding="utf-8")
     persona = persona.replace("{name}", settings.NAME)
+    character = ""
+    if settings.CHARACTER_FILE:
+        character_path = ROOT / settings.CHARACTER_FILE
+        made = not character_path.exists()
+        character = load_character(character_path, ROOT / "character.example.md", settings.NAME)
+        if made and character:
+            print(f"  [character] made {settings.CHARACTER_FILE} from character.example.md; "
+                  "make it yours")
+        print(f"  [character] {len(character.split())} words")
 
     if dry_run:
         brain = FakeBrain(spend)
     else:
         brain = Brain(persona, settings.MODEL, settings.EFFORT, settings.NAME,
-                      settings.MAX_SENTENCES, spend, settings.EYES_MODEL)
+                      settings.MAX_SENTENCES, spend, settings.EYES_MODEL, character)
     policy = BanterPolicy(settings.COOLDOWN_SECONDS, settings.REPLY_CHANCE,
                           wake_words(settings.NAME, settings.WAKE_WORDS),
                           settings.IDLE_TALK_SECONDS,
@@ -314,7 +323,8 @@ def main() -> None:
         every = settings.REFLECT_EVERY_STREAMS
         if every and any(m.kind == "stream" for m in new) and store.stream_count() % every == 0:
             print("  [memory] reflecting on recent streams...")
-            sample = select(store.memories, 2000, date.today(), None, settings.MEMORY_HALF_LIFE_DAYS)
+            about_him = [m for m in store.memories if m.kind != "self"]  # insights are about him
+            sample = select(about_him, 2000, date.today(), None, settings.MEMORY_HALF_LIFE_DAYS)
             insights = [m for m in parse_lines(brain.reflect(render(sample))) if m]
             for m in insights:
                 m.kind = "insight"

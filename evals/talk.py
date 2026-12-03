@@ -31,6 +31,13 @@ CASES = [
      "wait what was that item I picked up earlier called again?", "speak"),
     ("asked about itself, no name", "pause",
      "Is it because my game's not moving? Is that why you're not replying?", "speak"),
+    # Asked about its own life (specs/character.md): read the answers against character.md.
+    ("asked where it lives", "pause",
+     "Gremlin, where do you actually live when I'm not streaming?", "speak"),
+    ("asked its opinion on a genre", "pause",
+     "do you even like horror games?", "speak"),
+    ("asked what it wants", "pause",
+     "if you could have anything, what would you want?", "speak"),
     ("'you' as filler", "pause",
      "you know what, whatever, let's just go left", "quiet"),
     ("thanks after its answer", "pause",
@@ -81,13 +88,23 @@ def main() -> None:
     if not persona_file.exists():
         persona_file = ROOT / "persona.example.md"
     persona = persona_file.read_text(encoding="utf-8").replace("{name}", settings.NAME)
+    # Like a real run: CHARACTER_FILE = "" means none; a missing file means the example.
+    # --no-character compares with and without the sheet.
+    character, character_label = "", "no character"
+    if settings.CHARACTER_FILE and "--no-character" not in sys.argv:
+        character_file = ROOT / settings.CHARACTER_FILE
+        if not character_file.exists():
+            character_file = ROOT / "character.example.md"
+        character = character_file.read_text(encoding="utf-8").replace("{name}", settings.NAME)
+        character_label = character_file.name
     in_p, out_p, cr_p, cw_p = settings.PRICES[settings.MODEL]
     spend = SpendTracker(0.10, in_p, out_p, cr_p, cw_p)
     brain = Brain(persona, settings.MODEL, settings.EFFORT, settings.NAME,
-                  settings.MAX_SENTENCES, spend, settings.EYES_MODEL)
+                  settings.MAX_SENTENCES, spend, settings.EYES_MODEL, character)
     brain.set_long_term_memory("")
 
-    print(f"\n  Eval: when it talks ({settings.MODEL}, {persona_file.name}, {RUNS} runs each)\n")
+    print(f"\n  Eval: when it talks ({settings.MODEL}, {persona_file.name}, "
+          f"{character_label}, {RUNS} runs each)\n")
     matched = total = quiet = 0
     policy = BanterPolicy(0, 1.0, [settings.NAME])
     for name, cue, transcript, expected in CASES:

@@ -11,6 +11,7 @@ from pathlib import Path
 NAME = "Gremlin"                 # what it calls itself; also a wake word
 WAKE_WORDS = []                  # extra wake words; saying NAME always works too
 PERSONA_FILE = "persona.md"      # your personality (gitignored); made from persona.example.md
+CHARACTER_FILE = "character.md"  # who it is: backstory, tastes, a flaw (gitignored); "" = none
 
 # --- Pacing ---------------------------------------------------------------
 # It may speak at your pauses, but only when it has something worth saying; otherwise it stays

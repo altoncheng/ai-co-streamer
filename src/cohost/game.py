@@ -49,9 +49,19 @@ def obs_connect(host: str, port: int, password: str) -> Callable[[], object]:
     return connect
 
 
-def build_system(persona: str, memory: str, game: str | None, notes: str) -> str:
-    """Persona, then long-term memories, then the current game and its notes. Fixed all stream."""
+def build_system(persona: str, memory: str, game: str | None, notes: str,
+                 character: str = "") -> str:
+    """Character sheet, persona, long-term memories, then the current game and its notes.
+    Fixed all stream. Who it is comes first, so the persona's rules on when to speak and
+    how to reply come after it and win (an eval found the sheet's details pulled lines
+    toward itself when it came later)."""
     system = persona
+    if character.strip():
+        system = ("# Your character sheet\n"
+                  "Background on yourself. It's true: answer from it when asked and never "
+                  "contradict it. Bring it up yourself only rarely, when it really adds to "
+                  "the moment; most lines aren't about you.\n\n" + character.strip()
+                  + "\n\n# How you act on stream\n\n" + persona)
     if memory.strip():
         system += ("\n\n# What you remember from past streams\n"
                    "Use it for callbacks when it fits; don't recite it.\n\n" + memory.strip())

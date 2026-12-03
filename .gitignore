@@ -22,6 +22,7 @@ games/
 
 # your own copies of the committed *.example files
 /persona.md
+/character.md
 /settings_local.py
 
 # personal: kept on this computer, not shared

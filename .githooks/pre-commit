@@ -6,7 +6,7 @@ PY=.venv/Scripts/python
 [ -x "$PY" ] || [ -x "$PY.exe" ] || PY=.venv/bin/python
 
 private=$(git diff --cached --name-only --diff-filter=AM |
-  grep -E '(^|/)\.env$|^persona\.md$|^settings_local\.py$|^memor(y|ies)\.md$|^games/|^logs/|^memory_backups/')
+  grep -E '(^|/)\.env$|^persona\.md$|^character\.md$|^settings_local\.py$|^memor(y|ies)\.md$|^games/|^logs/|^memory_backups/')
 if [ -n "$private" ]; then
   echo "pre-commit: these are private and must stay local:"; echo "$private"; exit 1
 fi

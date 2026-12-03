@@ -3,6 +3,7 @@ REM Start the co-host.   run.bat            normal
 REM                      run.bat --dry-run  canned lines, no API (test audio routing for free)
 REM                      run.bat devices    list mics, outputs, monitors
 REM                      run.bat eval       check when it talks (costs under a cent)
+REM                      run.bat eval --no-character   same, without character.md (to compare)
 REM After you quit (q), press R to start it again (picks up edits to settings / persona.md).
 cd /d "%~dp0"
 if exist .env for /f "usebackq eol=# tokens=1,* delims==" %%a in (".env") do set "%%a=%%b"
@@ -14,7 +15,7 @@ if "%1"=="devices" (
   exit /b
 )
 if "%1"=="eval" (
-  .venv\Scripts\python evals\talk.py
+  .venv\Scripts\python evals\talk.py %2
   pause
   exit /b
 )

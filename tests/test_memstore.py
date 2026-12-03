@@ -243,3 +243,40 @@ def test_opposite_of_just_outdated_memory_is_added_not_merged(tmp_path):
     by_text = {m.text: m for m in store.memories}
     assert by_text["He hates the bow build."].outdated
     assert not by_text["He loves the bow build."].outdated
+
+
+# --- self memories (specs/character.md) ------------------------------------
+
+def test_self_kind_parses():
+    m = parse_line("- 2026-12-03 · self · imp 6 · emo 5 · Gremlin thinks fog is cheating.")
+    assert m is not None and m.kind == "self"
+
+
+def test_self_kind_fades_like_insight():
+    old = "2026-06-01"
+    assert score(mem(kind="self", d=old), TODAY, None, 30) == score(mem(kind="insight", d=old), TODAY, None, 30)
+    assert score(mem(kind="self", d=old), TODAY, None, 30) > score(mem(d=old), TODAY, None, 30)
+
+
+def test_remember_prompt_asks_for_self():
+    from cohost.brain import REMEMBER_PROMPT
+    assert "`self`" in REMEMBER_PROMPT
+    assert "character sheet" in REMEMBER_PROMPT
+
+
+def _brain_capturing(character):
+    from cohost.brain import Brain
+    brain = Brain.__new__(Brain)  # no API client needed
+    brain.name, brain.model, brain.character = "Gremlin", "claude-haiku-5-5", character
+    sent = {}
+    brain._call = lambda model, system, content, **kw: sent.update(content=content)
+    return brain, sent
+
+
+def test_remember_sends_character_sheet():
+    brain, sent = _brain_capturing("Gremlin thinks horror games are rude.")
+    brain.remember("", "", "", "transcript", "2026-12-03")
+    assert "<character_sheet>\nGremlin thinks horror games are rude." in sent["content"]
+    brain, sent = _brain_capturing("")
+    brain.remember("", "", "", "transcript", "2026-12-03")
+    assert "<character_sheet>\n(none)" in sent["content"]

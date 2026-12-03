@@ -107,3 +107,18 @@ def test_notes_save_backup_named_after_file(tmp_path):
     assert (tmp_path / "backups" / "fft_2026-12-01_2100.md").read_text(encoding="utf-8") == "old notes"
     assert f.read_text(encoding="utf-8") == "new notes"
     assert not notes.save("  ", stamp="x")
+
+
+# --- character sheet (specs/character.md) ----------------------------------
+
+def test_system_includes_character():
+    s = game.build_system("PERSONA", "MEMORY", "FFT", "notes", character="I live in his PC.")
+    assert s.startswith("# Your character sheet")
+    assert s.index("I live in his PC.") < s.index("PERSONA") < s.index("MEMORY") < s.index("FFT")
+
+
+def test_system_without_character():
+    for empty in ("", "   \n"):
+        s = game.build_system("PERSONA", "MEMORY", None, "", character=empty)
+        assert "character sheet" not in s
+    assert "character sheet" not in game.build_system("PERSONA", "MEMORY", None, "")

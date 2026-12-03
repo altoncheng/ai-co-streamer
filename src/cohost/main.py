@@ -17,7 +17,7 @@ from pathlib import Path
 
 import settings
 
-from .banter import BanterPolicy, BigMoment, SpendTracker, Transcript, split_big
+from .banter import BanterPolicy, BigMoment, SpendTracker, Transcript
 from .brain import Brain, FakeBrain
 from .clips import heard_clip, save_replay
 from .ears import Ears, Transcriber
@@ -38,6 +38,7 @@ from .memstore import (
     select,
 )
 from .mouth import Mouth
+from .state import LiveState, eyes_line
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -85,13 +86,19 @@ def main() -> None:
     else:
         brain = Brain(persona, settings.MODEL, settings.EFFORT, settings.NAME,
                       settings.MAX_SENTENCES, spend, settings.EYES_MODEL, character)
+        brain.phase_tags = settings.LIVE_STATE
     policy = BanterPolicy(settings.COOLDOWN_SECONDS, settings.REPLY_CHANCE,
                           wake_words(settings.NAME, settings.WAKE_WORDS),
                           settings.IDLE_TALK_SECONDS,
                           check_in_seconds=settings.CHECK_IN_SECONDS,
                           reflect_seconds=settings.REFLECT_EVERY_SECONDS,
                           react_window=settings.REACT_WINDOW_SECONDS,
-                          started=time.time())
+                          started=time.time(),
+                          breakpoint_wait=(settings.BREAKPOINT_MAX_WAIT_SECONDS
+                                           if settings.LIVE_STATE else 0))
+    live = LiveState(policy.started, tuple(settings.MOOD_BASELINE),
+                     settings.MOOD_HALF_LIFE_SECONDS, settings.FRUSTRATED_DEATHS,
+                     stale_seconds=3 * settings.EYES_EVERY_SECONDS)
     transcript = Transcript(settings.MEMORY_SECONDS)
     ears = Ears(settings.PAUSE_SECONDS, settings.MIC_SENSITIVITY, settings.MIC_DEVICE)
     transcriber = Transcriber(settings.WHISPER_MODEL, settings.WHISPER_DEVICE,
@@ -157,15 +164,23 @@ def main() -> None:
 
     big_moment = BigMoment()  # specs/presence-pacing.md
 
-    def on_screen(line: str) -> None:
-        line, big = split_big(line)
-        if big:
-            line = f"(big moment) {line}"
-            if settings.REACT_TO_BIG_MOMENTS:
-                big_moment.mark(time.time())
-        transcript.add_screen(line, time.time())
+    last_state = ""
+
+    def on_screen(raw: str) -> None:
+        nonlocal last_state
+        now = time.time()
+        line, big, phase = eyes_line(raw)
+        if big and settings.REACT_TO_BIG_MOMENTS:
+            big_moment.mark(now)
+        transcript.add_screen(line, now)
         print(f"  [screen] {line}")
         write_log(f"[screen] {line}")
+        if settings.LIVE_STATE:
+            live.on_eyes(phase, big, now)
+            state = live.summary(now)
+            if state != last_state:
+                last_state = state
+                write_log(f"[state] {state}")
 
     if settings.EYES_ON and not dry_run:
         grab = make_grab(settings.EYES_SOURCE, settings.SCREEN_MONITOR, settings.SCREEN_MAX_WIDTH,
@@ -209,7 +224,8 @@ def main() -> None:
             return True
 
         args = (transcript.text(started) or "(nothing yet)", cue)
-        kwargs = {"earlier": summary.text, "moments": moments.render()}
+        kwargs = {"earlier": summary.text, "moments": moments.render(),
+                  "right_now": live.right_now(started) if settings.LIVE_STATE else ""}
         if settings.STREAM_VOICE:
             sentences = brain.line_stream(*args, **kwargs)
         else:
@@ -283,6 +299,8 @@ def main() -> None:
                     print(f"  you: {text}")
                     write_log(f"you: {text}")
                     transcript.add(text, last_heard)
+                    if settings.LIVE_STATE:
+                        live.heard(text, last_heard)
                     if heard_clip(text, settings.CLIP_PHRASES):
                         threading.Thread(target=clip, daemon=True).start()
                     pending = f"{pending} {text}".strip()
@@ -297,9 +315,10 @@ def main() -> None:
             elif big_moment.take(now, policy):
                 policy.start_react(now)
                 start_talking("react")
-            elif policy.should_idle_talk(now, last_heard,
-                                         transcript.has_screen_since(policy.idle_since)):
-                start_talking(policy.start_idle(now))
+            elif (policy.should_idle_talk(now, last_heard,
+                                          transcript.has_screen_since(policy.idle_since))
+                  or policy.break_ready(now, last_heard, live.phase(now))):
+                start_talking(policy.start_idle(now, live.phase(now)))
 
     except KeyboardInterrupt:
         pass

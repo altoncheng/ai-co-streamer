@@ -10,6 +10,10 @@ import threading
 from collections import deque
 from dataclasses import dataclass, field
 
+from .state import BREAKPOINTS
+
+BREAK_QUIET_SECONDS = 3.0  # at a breakpoint, a held line waits until he's this quiet
+
 SCREEN = "[screen] "
 SELF = "[you said] "
 
@@ -51,14 +55,6 @@ CUES = {
 _ADDRESSED = re.compile(r"\?|\b(?:you(?:rs?|rself)?|ya)\b", re.IGNORECASE)
 
 
-def split_big(line: str) -> tuple[str, bool]:
-    """The eyes start a line with "!" for a big moment (EYES_PROMPT). Returns (text, big)."""
-    stripped = line.strip()
-    if stripped.startswith("!"):
-        return stripped[1:].strip(), True
-    return stripped, False
-
-
 def looks_addressed(text: str) -> bool:
     """Speech that might be aimed at the co-host. The model makes the final call (CUES)."""
     return bool(_ADDRESSED.search(text))
@@ -67,16 +63,20 @@ def looks_addressed(text: str) -> bool:
 _PASS_WORDS = {"pass", "silence", "silent", "stay quiet", "nothing", "..."}
 
 
-def build_line_prompt(earlier: str, moments: str, transcript: str, cue: str) -> list[dict]:
+def build_line_prompt(earlier: str, moments: str, transcript: str, cue: str,
+                      right_now: str = "") -> list[dict]:
     """The user message for a line. The stream summary and key moments change only every few
-    minutes, so they go first in their own cacheable block; the recent transcript follows."""
+    minutes, so they go first in their own cacheable block; the recent transcript follows,
+    then the live-state hint (specs/live-state.md), then the cue."""
     context = ""
     if earlier:
         context += f"Earlier this stream (summary):\n<earlier>\n{earlier}\n</earlier>\n\n"
     if moments:
         context += ("Key moments this stream (keep track of these):\n"
                     f"<moments>\n{moments}\n</moments>\n")
-    recent = f"Recent stream, oldest first:\n<transcript>\n{transcript}\n</transcript>\n\n{cue}"
+    hint = f"{right_now}\n\n" if right_now else ""
+    recent = (f"Recent stream, oldest first:\n<transcript>\n{transcript}\n</transcript>\n\n"
+              f"{hint}{cue}")
     blocks: list[dict] = []
     if context:
         blocks.append({"type": "text", "text": context.strip(),
@@ -175,6 +175,7 @@ class BanterPolicy:
     react_window: float = 8.0      # a big moment older than this is too late to react to
     reflect_retry: float = 90.0    # after a reflection passes, other idle prompts get a turn
     started: float = 0.0           # stream start: the timers count from here at first
+    breakpoint_wait: float = 0     # check-ins/reflections wait up to this for a break; 0 = off
     _last_reply: float | None = None
     _last_idle_try: float | None = None
     _last_reflect: float | None = None
@@ -192,23 +193,53 @@ class BanterPolicy:
         """A reflective line was spoken (a pass doesn't count: it tries again later)."""
         self._last_reflect = now
 
-    def idle_cue(self, now: float) -> str:
-        """Which prompt an idle turn gets: the longer it's been quiet, the lower the bar."""
-        since_reflect = now - (self._last_reflect if self._last_reflect is not None
-                               else self.started)
-        retry_ok = (self._last_reflect_try is None
-                    or now - self._last_reflect_try >= self.reflect_retry)
-        if self.reflect_seconds and since_reflect >= self.reflect_seconds and retry_ok:
-            return "reflect"
-        since_spoke = now - (self._last_reply if self._last_reply is not None else self.started)
-        if self.check_in_seconds and since_spoke >= self.check_in_seconds:
-            return "checkin"
+    def idle_cue(self, now: float, phase: str = "play") -> str:
+        """Which prompt an idle turn gets: the longer it's been quiet, the lower the bar.
+        Check-ins and reflections wait for a breakpoint in the game (specs/live-state.md)."""
+        for cue, due in self._due(now):
+            if not self._waits(now, due, phase):
+                return cue  # a held reflection doesn't block a check-in that's waited enough
         return "idle"
 
-    def start_idle(self, now: float) -> str:
+    def _due(self, now: float) -> list[tuple[str, float]]:
+        """Non-urgent cues that are due, most important first, with when each became due."""
+        due: list[tuple[str, float]] = []
+        reflect_at = (self._last_reflect if self._last_reflect is not None
+                      else self.started) + self.reflect_seconds
+        if self._last_reflect_try is not None:
+            reflect_at = max(reflect_at, self._last_reflect_try + self.reflect_retry)
+        if self.reflect_seconds and now >= reflect_at:
+            due.append(("reflect", reflect_at))
+        checkin_at = (self._last_reply if self._last_reply is not None
+                      else self.started) + self.check_in_seconds
+        if self.check_in_seconds and now >= checkin_at:
+            due.append(("checkin", checkin_at))
+        return due
+
+    def _waits(self, now: float, due: float, phase: str) -> bool:
+        """Hold a non-urgent line until a breakpoint: up to `breakpoint_wait` seconds during
+        play, twice that mid-fight. Off when breakpoint_wait is 0."""
+        if not self.breakpoint_wait or phase in BREAKPOINTS:
+            return False
+        limit = self.breakpoint_wait * (2 if phase == "tense" else 1)
+        return now - due < limit
+
+    def break_ready(self, now: float, last_heard: float, phase: str) -> bool:
+        """A breakpoint arrived while a check-in or reflection is held: take an idle turn now,
+        without waiting for a new screen line or the usual idle gap (a menu or death screen
+        may only last seconds). Tries at most once per `idle_seconds`."""
+        if self.muted or not self.breakpoint_wait or phase not in BREAKPOINTS:
+            return False
+        if now - last_heard < BREAK_QUIET_SECONDS:
+            return False  # he's talking
+        if self._last_idle_try is not None and now - self._last_idle_try < self.idle_seconds:
+            return False
+        return bool(self._due(now))
+
+    def start_idle(self, now: float, phase: str = "play") -> str:
         """An idle turn starts: record the try and pick its prompt."""
         self.mark_idle_try(now)
-        cue = self.idle_cue(now)
+        cue = self.idle_cue(now, phase)
         if cue == "reflect":
             self._last_reflect_try = now
         return cue

@@ -93,6 +93,7 @@ Defaults are in `settings.py`. Put your own values in `settings_local.py` so the
 | `REPLY_CHANCE`, `COOLDOWN_SECONDS` | how chatty it is after you talk |
 | `IDLE_TALK_SECONDS` | how long you can be quiet before it may comment on the game |
 | `CHECK_IN_SECONDS`, `REFLECT_EVERY_SECONDS`, `REACT_TO_BIG_MOMENTS` | the longer it's been quiet, the lower the bar: a small check-in after 2 min, a reflective line (a feeling, pattern or callback) about every 6 min in a calm moment, and a few words when the game has a big moment. 0 / False turns each off |
+| `LIVE_STATE`, `BREAKPOINT_MAX_WAIT_SECONDS`, `MOOD_HALF_LIFE_SECONDS`, `FRUSTRATED_DEATHS` | mood and reading the room: the eyes tag the game's phase, it keeps a mood that settles back over a few minutes and a guess at how you're doing (3 deaths in 10 minutes = frustrated, so it stays calm and on your side), and check-ins and reflections wait up to 90 s for a menu, death or loading screen. The log shows `[state]` lines. `LIVE_STATE = False` turns it all off |
 | `PAUSE_SECONDS` | how long you pause before it answers. Lower is snappier but it may jump in mid-thought |
 | `EYES_EVERY_SECONDS`, `SCREEN_MAX_WIDTH` | how often and how sharply it sees the game |
 | `STREAM_VOICE` | `True`: starts speaking the first sentence while the rest is still being written |

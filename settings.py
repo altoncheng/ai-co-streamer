@@ -25,6 +25,12 @@ CHECK_IN_SECONDS = 120       # after this long without a word, it says something
 REFLECT_EVERY_SECONDS = 360  # about this often, in a calm moment: a feeling, pattern or callback
 REACT_TO_BIG_MOMENTS = True  # a few words when the eyes see a death, win, boss or big surprise
 REACT_WINDOW_SECONDS = 8     # a big moment older than this is too late to react to
+# Mood and reading the room (specs/live-state.md). False = no mood hint, no waiting for breaks.
+LIVE_STATE = True
+BREAKPOINT_MAX_WAIT_SECONDS = 90  # check-ins and reflections wait this long for a menu/death/load
+MOOD_HALF_LIFE_SECONDS = 180      # how fast its mood settles back after a big moment (0 = no mood)
+MOOD_BASELINE = (0.3, 0.3)        # its resting mood: (pleasant -1..1, energy 0..1)
+FRUSTRATED_DEATHS = 3             # this many deaths in 10 minutes = "he seems frustrated"
 MAX_SENTENCES = 2        # hard cap on reply length
 
 # --- Brain (Claude) -------------------------------------------------------

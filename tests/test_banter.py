@@ -1,4 +1,11 @@
-from cohost.banter import BanterPolicy, SentenceStream, SpendTracker, Transcript, trim_reply
+from cohost.banter import (
+    BanterPolicy,
+    SentenceStream,
+    SpendTracker,
+    Transcript,
+    build_line_prompt,
+    trim_reply,
+)
 
 # --- Transcript ---------------------------------------------------------
 
@@ -180,12 +187,10 @@ def test_asked_cue_answers_but_may_pass():
 
 # --- presence pacing: specs/presence-pacing.md --------------------------------
 
-def test_split_big_moment():
-    from cohost.banter import split_big
-    assert split_big("! Player dies to the boss.") == ("Player dies to the boss.", True)
-    assert split_big("!Boss appears") == ("Boss appears", True)
-    assert split_big("Player walks along a path.") == ("Player walks along a path.", False)
-    assert split_big("He says hi! Then leaves.") == ("He says hi! Then leaves.", False)
+def test_eyes_prompt_asks_for_phase_tags():
+    from cohost.brain import EYES_PHASES as EYES_PROMPT
+    for tag in ("[play]", "[tense]", "[menu]", "[loading]", "[cutscene]", "[dead]", "[win]"):
+        assert tag in EYES_PROMPT, tag
 
 
 def test_policy_react_when_free():
@@ -288,7 +293,10 @@ def test_eyes_bang_same_is_still_same():
     from cohost.brain import Brain
     b = Brain.__new__(Brain)  # no client: _call is replaced below
     b.game, b.eyes_model = None, "m"
-    for reply, expected in [("!same", None), ("! Same.", None), ("! Boss appears.", "! Boss appears.")]:
+    for reply, expected in [("!same", None), ("! Same.", None), ("[menu] same", None),
+                            ("! [tense] Same.", None),
+                            ("! Boss appears.", "! Boss appears."),
+                            ("! [tense] Boss appears.", "! [tense] Boss appears.")]:
         b._call = lambda *a, r=reply, **k: SimpleNamespace(
             content=[SimpleNamespace(type="text", text=r)])
         assert b.describe_screen(b"jpeg", "") == expected, reply
@@ -400,3 +408,96 @@ def test_sentence_stream_caps_sentences():
     s = SentenceStream(2)
     assert _feed_all(s, ["One. Two. Three. Four."]) == ["One.", "Two."]
     assert s.done
+
+
+# --- live state: breakpoints and the "right now" line (specs/live-state.md) ------
+
+def test_line_prompt_right_now():
+    blocks = build_line_prompt("", "", "hello", "CUE", right_now="Right now (a guess): calm.")
+    assert blocks[-1]["text"].endswith("Right now (a guess): calm.\n\nCUE")
+    cached = build_line_prompt("summary", "", "hello", "CUE", right_now="Right now: x")
+    assert "Right now" not in cached[0]["text"]  # the cached block doesn't change
+
+
+def test_line_prompt_unchanged_when_off():
+    assert build_line_prompt("s", "m", "hello", "CUE") == build_line_prompt(
+        "s", "m", "hello", "CUE", right_now="")
+
+
+def test_checkin_waits_for_breakpoint():
+    p = make_policy(check_in_seconds=120, breakpoint_wait=90, started=0)
+    assert p.idle_cue(now=130, phase="play") == "idle"      # due at 120, waiting
+    assert p.idle_cue(now=130, phase="menu") == "checkin"   # a break: go now
+    assert p.idle_cue(now=130, phase="dead") == "checkin"
+
+
+def test_max_wait():
+    p = make_policy(check_in_seconds=120, breakpoint_wait=90, started=0)
+    assert p.idle_cue(now=209, phase="play") == "idle"
+    assert p.idle_cue(now=210, phase="play") == "checkin"   # waited long enough
+
+
+def test_reflect_waits_during_tense():
+    p = make_policy(reflect_seconds=360, breakpoint_wait=90, started=0)
+    assert p.idle_cue(now=500, phase="tense") == "idle"     # play would go at 450
+    assert p.idle_cue(now=539, phase="tense") == "idle"
+    assert p.idle_cue(now=540, phase="tense") == "reflect"  # capped at twice the wait
+    assert p.idle_cue(now=400, phase="play") == "idle"
+    assert p.idle_cue(now=400, phase="loading") == "reflect"
+    assert p.idle_cue(now=450, phase="play") == "reflect"
+
+
+def test_reflect_retry_wait_counts_from_retry():
+    p = make_policy(reflect_seconds=360, reflect_retry=90, breakpoint_wait=90, started=0)
+    assert p.start_idle(now=400, phase="menu") == "reflect"  # passes
+    assert p.idle_cue(now=500, phase="play") == "idle"       # retry due at 490: waiting
+    assert p.idle_cue(now=580, phase="play") == "reflect"
+
+
+def test_held_reflect_does_not_block_overdue_checkin():
+    p = make_policy(check_in_seconds=120, reflect_seconds=360, breakpoint_wait=90, started=0)
+    p.mark_replied(now=100)            # check-in due at 220, reflect due at 360
+    assert p.idle_cue(now=300, phase="play") == "idle"     # check-in held 80s
+    assert p.idle_cue(now=380, phase="play") == "checkin"  # reflect held 20s, check-in 160s
+    assert p.idle_cue(now=450, phase="play") == "reflect"  # reflect now waited 90s too
+
+
+def test_break_ready():
+    p = make_policy(check_in_seconds=120, breakpoint_wait=90, idle_seconds=30, started=0)
+    assert not p.break_ready(now=110, last_heard=0, phase="menu")   # nothing due yet
+    assert p.break_ready(now=130, last_heard=0, phase="menu")       # due and at a break
+    assert not p.break_ready(now=130, last_heard=0, phase="play")   # not a break
+    assert not p.break_ready(now=130, last_heard=128, phase="menu")  # he's talking
+    p.start_idle(now=130, phase="menu")                             # passes
+    assert not p.break_ready(now=150, last_heard=0, phase="dead")   # tried just now
+    assert p.break_ready(now=160, last_heard=0, phase="dead")
+    p.muted = True
+    assert not p.break_ready(now=200, last_heard=0, phase="dead")
+
+
+def test_break_ready_off():
+    p = make_policy(check_in_seconds=120, started=0)  # breakpoint_wait=0
+    assert not p.break_ready(now=500, last_heard=0, phase="menu")
+
+
+def test_live_state_off_is_unchanged():
+    p = make_policy(check_in_seconds=120, reflect_seconds=360, started=0)  # breakpoint_wait=0
+    for phase in ("play", "tense", "menu", ""):
+        assert p.idle_cue(now=130, phase=phase) == "checkin"
+        assert p.idle_cue(now=400, phase=phase) == "reflect"
+
+
+def test_eyes_prompt_without_live_state_has_no_tags():
+    from types import SimpleNamespace
+
+    from cohost.brain import Brain
+    seen = {}
+    b = Brain.__new__(Brain)
+    b.game, b.eyes_model, b.phase_tags = None, "m", False
+    b._call = lambda model, system, content: seen.update(system=system) or SimpleNamespace(
+        content=[SimpleNamespace(type="text", text="Walking.")])
+    b.describe_screen(b"jpeg", "")
+    assert "[tense]" not in seen["system"]
+    b.phase_tags = True
+    b.describe_screen(b"jpeg", "")
+    assert "[tense]" in seen["system"]

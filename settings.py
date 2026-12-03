@@ -23,6 +23,7 @@ IDLE_TALK_SECONDS = 30   # if you're quiet this long and the game changed, it ma
 CHECK_IN_SECONDS = 120       # after this long without a word, it says something small
 REFLECT_EVERY_SECONDS = 360  # about this often, in a calm moment: a feeling, pattern or callback
 REACT_TO_BIG_MOMENTS = True  # a few words when the eyes see a death, win, boss or big surprise
+REACT_WINDOW_SECONDS = 8     # a big moment older than this is too late to react to
 MAX_SENTENCES = 2        # hard cap on reply length
 
 # --- Brain (Claude) -------------------------------------------------------

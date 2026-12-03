@@ -17,7 +17,7 @@ from pathlib import Path
 
 import settings
 
-from .banter import BanterPolicy, SpendTracker, Transcript, split_big
+from .banter import BanterPolicy, BigMoment, SpendTracker, Transcript, split_big
 from .brain import Brain, FakeBrain
 from .clips import heard_clip, save_replay
 from .ears import Ears, Transcriber
@@ -81,6 +81,7 @@ def main() -> None:
                           settings.IDLE_TALK_SECONDS,
                           check_in_seconds=settings.CHECK_IN_SECONDS,
                           reflect_seconds=settings.REFLECT_EVERY_SECONDS,
+                          react_window=settings.REACT_WINDOW_SECONDS,
                           started=time.time())
     transcript = Transcript(settings.MEMORY_SECONDS)
     ears = Ears(settings.PAUSE_SECONDS, settings.MIC_SENSITIVITY, settings.MIC_DEVICE)
@@ -145,14 +146,14 @@ def main() -> None:
             log.write(f"{datetime.now():%H:%M:%S} {line}\n")
             log.flush()
 
-    big_moment: list[float] = []  # when the eyes last saw a big moment (specs/presence-pacing.md)
+    big_moment = BigMoment()  # specs/presence-pacing.md
 
     def on_screen(line: str) -> None:
         line, big = split_big(line)
         if big:
             line = f"(big moment) {line}"
             if settings.REACT_TO_BIG_MOMENTS:
-                big_moment[:] = [time.time()]
+                big_moment.mark(time.time())
         transcript.add_screen(line, time.time())
         print(f"  [screen] {line}")
         write_log(f"[screen] {line}")
@@ -284,16 +285,12 @@ def main() -> None:
                 latest, pending = pending, ""
                 if policy.should_reply(now, latest, random.random()):
                     start_talking(policy.cue_for(latest))
-            elif big_moment:
-                moment_at = big_moment.pop()
-                if policy.should_react(now, moment_at):
-                    start_talking("react")
-                elif now - moment_at <= policy.react_window:
-                    big_moment[:] = [moment_at]  # in the cooldown: still fresh, try again
+            elif big_moment.take(now, policy):
+                policy.start_react(now)
+                start_talking("react")
             elif policy.should_idle_talk(now, last_heard,
                                          transcript.has_screen_since(policy.idle_since)):
-                policy.mark_idle_try(now)
-                start_talking(policy.idle_cue(now))
+                start_talking(policy.start_idle(now))
 
     except KeyboardInterrupt:
         pass

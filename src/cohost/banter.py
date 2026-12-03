@@ -135,6 +135,32 @@ class Transcript:
             self._expired.append(self._lines.popleft()[1])
 
 
+class BigMoment:
+    """The latest big moment the eyes saw, handed from the eyes thread to the main loop."""
+
+    def __init__(self) -> None:
+        self._at: float | None = None
+        self._lock = threading.Lock()
+
+    def mark(self, now: float) -> None:
+        with self._lock:
+            self._at = now
+
+    def take(self, now: float, policy: BanterPolicy) -> bool:
+        """True (and cleared) if it's time to react. Kept while fresh but in the cooldown;
+        dropped once older than the react window."""
+        with self._lock:
+            if self._at is None:
+                return False
+            if now - self._at > policy.react_window:
+                self._at = None
+                return False
+            if not policy.should_react(now, self._at):
+                return False
+            self._at = None
+            return True
+
+
 @dataclass
 class BanterPolicy:
     """Decides whether the co-host speaks."""
@@ -147,10 +173,12 @@ class BanterPolicy:
     check_in_seconds: float = 0    # its own silence before a lighter idle prompt; 0 = off
     reflect_seconds: float = 0     # gap between reflective lines; 0 = off
     react_window: float = 8.0      # a big moment older than this is too late to react to
+    reflect_retry: float = 90.0    # after a reflection passes, other idle prompts get a turn
     started: float = 0.0           # stream start: the timers count from here at first
     _last_reply: float | None = None
     _last_idle_try: float | None = None
     _last_reflect: float | None = None
+    _last_reflect_try: float | None = None
 
     def mark_replied(self, now: float) -> None:
         self._last_reply = now
@@ -168,12 +196,27 @@ class BanterPolicy:
         """Which prompt an idle turn gets: the longer it's been quiet, the lower the bar."""
         since_reflect = now - (self._last_reflect if self._last_reflect is not None
                                else self.started)
-        if self.reflect_seconds and since_reflect >= self.reflect_seconds:
+        retry_ok = (self._last_reflect_try is None
+                    or now - self._last_reflect_try >= self.reflect_retry)
+        if self.reflect_seconds and since_reflect >= self.reflect_seconds and retry_ok:
             return "reflect"
         since_spoke = now - (self._last_reply if self._last_reply is not None else self.started)
         if self.check_in_seconds and since_spoke >= self.check_in_seconds:
             return "checkin"
         return "idle"
+
+    def start_idle(self, now: float) -> str:
+        """An idle turn starts: record the try and pick its prompt."""
+        self.mark_idle_try(now)
+        cue = self.idle_cue(now)
+        if cue == "reflect":
+            self._last_reflect_try = now
+        return cue
+
+    def start_react(self, now: float) -> None:
+        """A reaction starts. Counts as an idle try too, so a pass doesn't make the same
+        big moment's screen line trigger an idle turn right after."""
+        self.mark_idle_try(now)
 
     def should_react(self, now: float, moment_at: float) -> bool:
         """A big moment was just seen: react if it's fresh and it isn't too soon after its

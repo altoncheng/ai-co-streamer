@@ -14,6 +14,7 @@ from .banter import (
     SpendTracker,
     build_line_prompt,
     is_pass,
+    split_big,
     split_sentences,
     trim_reply,
 )
@@ -189,7 +190,8 @@ class Brain:
         if response is None:
             return None
         text = "".join(b.text for b in response.content if b.type == "text").strip()
-        if not text or text.lower().rstrip(".") == "same":
+        body, _ = split_big(text)  # "!same" is still "same"
+        if not body or body.lower().rstrip(".") == "same":
             return None
         return text
 

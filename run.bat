@@ -14,7 +14,7 @@ if "%1"=="devices" (
   exit /b
 )
 if "%1"=="eval" (
-  .venv\Scripts\python evals	alk.py
+  .venv\Scripts\python evals\talk.py
   pause
   exit /b
 )

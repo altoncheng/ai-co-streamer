@@ -141,6 +141,43 @@ def test_idle_respects_own_last_line():
     assert p.should_idle_talk(now=28, last_heard=0, new_screen=True)
 
 
+# --- answer when asked: specs/answer-when-asked.md ----------------------------
+
+def test_looks_addressed():
+    from cohost.banter import looks_addressed
+    for text in ["How do I change you?", "Do you know what's going on", "What's your plan",
+                 "You're quiet today", "I appreciate ya", "Thoughts?", "did YOU see that"]:
+        assert looks_addressed(text), text
+    for text in ["I wonder how to change that", "Testing one two three.", "the youth are back",
+                 "bayou level", "Oh, he's a king."]:
+        assert not looks_addressed(text), text
+
+
+def test_policy_addressed_skips_cooldown_and_dice():
+    p = make_policy()
+    p.mark_replied(now=100)
+    assert p.should_reply(now=101, latest="What do you think?", roll=0.99)
+    assert not p.should_reply(now=101, latest="Testing, one two three.", roll=0.0)
+
+
+def test_policy_muted_ignores_addressed():
+    p = make_policy()
+    p.muted = True
+    assert not p.should_reply(now=500, latest="Can you hear me?", roll=0.0)
+
+
+def test_policy_cue_for():
+    p = make_policy()
+    assert p.cue_for("Gremlin, you there?") == "direct"
+    assert p.cue_for("What do you think?") == "asked"
+    assert p.cue_for("Nice jump.") == "reply"
+
+
+def test_asked_cue_answers_but_may_pass():
+    from cohost.banter import CUES
+    assert "answer him" in CUES["asked"] and "(pass)" in CUES["asked"]
+
+
 def test_idle_waits_after_staying_quiet():
     # A pass doesn't count as a reply; it must still stop it asking again every loop.
     p = make_policy(idle_seconds=12)

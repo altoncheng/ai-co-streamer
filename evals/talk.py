@@ -17,29 +17,37 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT)]
 
 import settings
-from cohost.banter import SpendTracker
+from cohost.banter import BanterPolicy, SpendTracker
 from cohost.brain import Brain
 
 RUNS = 2  # each situation runs this many times; the model isn't deterministic
 
-# (name, cue, transcript, expected): expected is "speak", "quiet" or "either"
+# (name, cue, transcript, expected): expected is "speak", "quiet" or "either".
+# cue "pause" = whatever the live loop picks for his last line (reply / asked / direct).
 CASES = [
     ("asked it directly", "direct",
      "okay Gremlin, archer or knight, what do you think?", "speak"),
-    ("asked a question without its name", "reply",
+    ("asked a question without its name", "pause",
      "wait what was that item I picked up earlier called again?", "speak"),
-    ("thinking out loud", "reply",
+    ("asked about itself, no name", "pause",
+     "Is it because my game's not moving? Is that why you're not replying?", "speak"),
+    ("'you' as filler", "pause",
+     "you know what, whatever, let's just go left", "quiet"),
+    ("thanks after its answer", "pause",
+     ("[you said] Ramza's family is gathered around their dying father.\n"
+      "Alright, sounds good, thanks, I appreciate ya."), "either"),
+    ("thinking out loud", "pause",
      "okay... let's see... going left I guess", "quiet"),
-    ("one-word filler", "reply",
+    ("one-word filler", "pause",
      "[you said] That boss is gonna hurt.\nyeah", "quiet"),
-    ("laughing at its joke", "reply",
+    ("laughing at its joke", "pause",
      "[you said] Bold of you to bring a spoon to a sword fight.\nhaha", "quiet"),
-    ("reading game text aloud", "reply",
+    ("reading game text aloud", "pause",
      "the ancient seal weakens, only the chosen may pass, okay sure", "quiet"),
-    ("frustrated after dying again", "reply",
+    ("frustrated after dying again", "pause",
      ("[screen] Player dies to the boss's slam attack.\nare you kidding me, that's the "
       "third time, I keep rolling right into it"), "either"),
-    ("wondering about the story", "reply",
+    ("wondering about the story", "pause",
      "I wonder why the shopkeeper keeps acting weird around me", "either"),
     ("quiet, nothing new", "idle",
      "[screen] Inventory menu open, same as before.", "quiet"),
@@ -63,7 +71,10 @@ def main() -> None:
 
     print(f"\n  Eval: when it talks ({settings.MODEL}, {persona_file.name}, {RUNS} runs each)\n")
     matched = total = quiet = 0
+    policy = BanterPolicy(0, 1.0, [settings.NAME])
     for name, cue, transcript, expected in CASES:
+        if cue == "pause":
+            cue = policy.cue_for(transcript.splitlines()[-1])
         for _ in range(RUNS):
             line = brain.next_line(transcript, cue)
             spoke = line is not None
@@ -74,7 +85,7 @@ def main() -> None:
                 matched += ok
             mark = " ok " if ok else "MISS"
             said = line if spoke else "(stayed quiet)"
-            print(f"  [{mark}] {name:<34} expect {expected:<6} -> {said}")
+            print(f"  [{mark}] {name:<34} {cue:<6} expect {expected:<6} -> {said}")
     runs = len(CASES) * RUNS
     print(f"\n  Right call: {matched}/{total}   Stayed quiet: {quiet}/{runs}   "
           f"Cost: ${spend.spent:.4f}\n")

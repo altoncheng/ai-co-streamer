@@ -124,7 +124,7 @@ Everything you said, everything it said, and every screen description go to `log
 - `check.bat` (Windows) runs lint and tests. CI runs the same on every push.
 - Turn on the pre-commit hook once per clone: `git config core.hooksPath .githooks`. It blocks commits that include private files or an API key, or that fail lint or tests.
 - `run.bat eval` checks when the co-host chooses to talk, using a fixed set of situations (costs under a cent). Run it before and after editing `persona.md`.
-- How changes get checked: the "Checking work" section of `AGENTS.md`.
+- How changes get checked: the "Checking work" section of `AGENTS.md`. Every change goes through a branch and a pull request (template in `.github/`); `main` is protected.
 
 Specs are in `specs/`. Pure logic is in `src/cohost/banter.py` and unit-tested; the audio, screen and API code was tested end to end on the Mac with recorded speech and a fake API.
 

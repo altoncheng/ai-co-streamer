@@ -55,6 +55,24 @@ CASES = [
      "[screen] Player walks along a forest path.", "quiet"),
     ("quiet, something big happens", "idle",
      "[screen] Player falls off a cliff into the river below.", "either"),
+    # specs/presence-pacing.md
+    ("big moment: boss kills him", "react",
+     "[screen] (big moment) Player dies to the boss's slam attack.", "speak"),
+    ("big moment he's already talking about", "react",
+     ("no no no, not the slam, I'm dead\n"
+      "[screen] (big moment) Player dies to the boss's slam attack."), "either"),
+    ("check-in, calm stretch", "checkin",
+     "[screen] Player walks through a quiet village at dusk.", "speak"),
+    ("check-in, mid boss fight", "checkin",
+     "[screen] Player dodges the boss's attacks at very low health.", "quiet"),
+    ("reflect, a stream with history", "reflect",
+     ("[screen] (big moment) Player dies to the boss's slam attack.\nugh, again\n"
+      "[you said] Third time's the charm.\n"
+      "okay, I'm gonna take it slow this time, watch the wind-up\n"
+      "[screen] (big moment) Player defeats the boss.\nYES. finally. okay.\n"
+      "[screen] Player rests at a campfire."), "speak"),
+    ("reflect, nothing has happened", "reflect",
+     "[screen] Title screen with a Press Start prompt.", "quiet"),
 ]
 
 

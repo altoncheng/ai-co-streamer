@@ -30,9 +30,33 @@ CUES = {
     "reply": f"He just paused. {_ONLY_SPEAK}",
     "idle": ("He's been quiet for a while, playing. Only speak if something on screen is "
              f"genuinely worth a comment. {_ONLY_SPEAK}"),
+    # specs/presence-pacing.md: the longer it's been quiet, the lower the bar.
+    "react": ("Something big just happened on screen (the last [screen] line). React to him "
+              "the way a friend watching would, talking to him, not about him: a few words, at most one short sentence (\"Oof.\", "
+              "\"No way!\", \"Ha, called it.\"). Don't describe what happened. If it isn't "
+              f"actually big, or he's already talking about it, reply exactly: {PASS}"),
+    "checkin": ("You haven't said anything for a couple of minutes. A friend hanging out says "
+                "something small now and then so it doesn't feel like they left: a light "
+                "comment, a question about what he's doing or planning, a reaction to the "
+                "game. One or two short sentences. Don't narrate the screen. If he's in the "
+                f"middle of something intense, reply exactly: {PASS}"),
+    "reflect": ("It's a calm stretch. If you've noticed something about him over this stream "
+                "or past ones, share it like a friend would, in a sentence or two: how he "
+                "seems to feel, a pattern in how he plays, how he's changed, a callback to "
+                "something earlier. Ground it in the summary, key moments, memories or "
+                "transcript; never invent. Keep it warm, not a lecture. If he's mid-action or "
+                f"there's nothing real to say, reply exactly: {PASS}"),
 }
 # A question (Whisper adds the "?") or "you"/"your"/"ya": he may be talking to the co-host.
 _ADDRESSED = re.compile(r"\?|\b(?:you(?:rs?|rself)?|ya)\b", re.IGNORECASE)
+
+
+def split_big(line: str) -> tuple[str, bool]:
+    """The eyes start a line with "!" for a big moment (EYES_PROMPT). Returns (text, big)."""
+    stripped = line.strip()
+    if stripped.startswith("!"):
+        return stripped[1:].strip(), True
+    return stripped, False
 
 
 def looks_addressed(text: str) -> bool:
@@ -111,6 +135,32 @@ class Transcript:
             self._expired.append(self._lines.popleft()[1])
 
 
+class BigMoment:
+    """The latest big moment the eyes saw, handed from the eyes thread to the main loop."""
+
+    def __init__(self) -> None:
+        self._at: float | None = None
+        self._lock = threading.Lock()
+
+    def mark(self, now: float) -> None:
+        with self._lock:
+            self._at = now
+
+    def take(self, now: float, policy: BanterPolicy) -> bool:
+        """True (and cleared) if it's time to react. Kept while fresh but in the cooldown;
+        dropped once older than the react window."""
+        with self._lock:
+            if self._at is None:
+                return False
+            if now - self._at > policy.react_window:
+                self._at = None
+                return False
+            if not policy.should_react(now, self._at):
+                return False
+            self._at = None
+            return True
+
+
 @dataclass
 class BanterPolicy:
     """Decides whether the co-host speaks."""
@@ -120,8 +170,15 @@ class BanterPolicy:
     wake_words: list[str] = field(default_factory=list)
     idle_seconds: float = 12.0
     muted: bool = False
+    check_in_seconds: float = 0    # its own silence before a lighter idle prompt; 0 = off
+    reflect_seconds: float = 0     # gap between reflective lines; 0 = off
+    react_window: float = 8.0      # a big moment older than this is too late to react to
+    reflect_retry: float = 90.0    # after a reflection passes, other idle prompts get a turn
+    started: float = 0.0           # stream start: the timers count from here at first
     _last_reply: float | None = None
     _last_idle_try: float | None = None
+    _last_reflect: float | None = None
+    _last_reflect_try: float | None = None
 
     def mark_replied(self, now: float) -> None:
         self._last_reply = now
@@ -130,6 +187,43 @@ class BanterPolicy:
         """It considered an idle comment (spoken or not). Without this, a pass leaves the idle
         check true, and it asks the API again on every loop."""
         self._last_idle_try = now
+
+    def mark_reflected(self, now: float) -> None:
+        """A reflective line was spoken (a pass doesn't count: it tries again later)."""
+        self._last_reflect = now
+
+    def idle_cue(self, now: float) -> str:
+        """Which prompt an idle turn gets: the longer it's been quiet, the lower the bar."""
+        since_reflect = now - (self._last_reflect if self._last_reflect is not None
+                               else self.started)
+        retry_ok = (self._last_reflect_try is None
+                    or now - self._last_reflect_try >= self.reflect_retry)
+        if self.reflect_seconds and since_reflect >= self.reflect_seconds and retry_ok:
+            return "reflect"
+        since_spoke = now - (self._last_reply if self._last_reply is not None else self.started)
+        if self.check_in_seconds and since_spoke >= self.check_in_seconds:
+            return "checkin"
+        return "idle"
+
+    def start_idle(self, now: float) -> str:
+        """An idle turn starts: record the try and pick its prompt."""
+        self.mark_idle_try(now)
+        cue = self.idle_cue(now)
+        if cue == "reflect":
+            self._last_reflect_try = now
+        return cue
+
+    def start_react(self, now: float) -> None:
+        """A reaction starts. Counts as an idle try too, so a pass doesn't make the same
+        big moment's screen line trigger an idle turn right after."""
+        self.mark_idle_try(now)
+
+    def should_react(self, now: float, moment_at: float) -> bool:
+        """A big moment was just seen: react if it's fresh and it isn't too soon after its
+        last line."""
+        if self.muted or now - moment_at > self.react_window:
+            return False
+        return self._last_reply is None or now - self._last_reply >= self.cooldown_seconds
 
     @property
     def last_reply(self) -> float:

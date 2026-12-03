@@ -92,6 +92,7 @@ Defaults are in `settings.py`. Put your own values in `settings_local.py` so the
 |---|---|
 | `REPLY_CHANCE`, `COOLDOWN_SECONDS` | how chatty it is after you talk |
 | `IDLE_TALK_SECONDS` | how long you can be quiet before it may comment on the game |
+| `CHECK_IN_SECONDS`, `REFLECT_EVERY_SECONDS`, `REACT_TO_BIG_MOMENTS` | the longer it's been quiet, the lower the bar: a small check-in after 2 min, a reflective line (a feeling, pattern or callback) about every 6 min in a calm moment, and a few words when the game has a big moment. 0 / False turns each off |
 | `PAUSE_SECONDS` | how long you pause before it answers. Lower is snappier but it may jump in mid-thought |
 | `EYES_EVERY_SECONDS`, `SCREEN_MAX_WIDTH` | how often and how sharply it sees the game |
 | `STREAM_VOICE` | `True`: starts speaking the first sentence while the rest is still being written |

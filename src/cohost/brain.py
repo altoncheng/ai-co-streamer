@@ -14,6 +14,7 @@ from .banter import (
     SpendTracker,
     build_line_prompt,
     is_pass,
+    split_big,
     split_sentences,
     trim_reply,
 )
@@ -23,7 +24,9 @@ EYES_PROMPT = (
     "You are the eyes of a live-stream co-host. In one short line (under 25 words), "
     "say what's happening in this game right now that's worth reacting to: actions, "
     "mistakes, danger, wins, menus, deaths, notable text. Be concrete. "
-    "If nothing changed from the previous line, reply exactly: same."
+    "If nothing changed from the previous line, reply exactly: same. "
+    'Start the line with "!" only for a big moment: the player dies or wins, a boss or '
+    "major enemy appears, a big surprise or twist. Most lines aren't."
 )
 
 LABELS = """Each moment or memory is one line in exactly this format:
@@ -187,7 +190,8 @@ class Brain:
         if response is None:
             return None
         text = "".join(b.text for b in response.content if b.type == "text").strip()
-        if not text or text.lower().rstrip(".") == "same":
+        body, _ = split_big(text)  # "!same" is still "same"
+        if not body or body.lower().rstrip(".") == "same":
             return None
         return text
 

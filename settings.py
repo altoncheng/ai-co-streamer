@@ -19,6 +19,11 @@ PAUSE_SECONDS = 0.9      # how long you must be quiet before it answers
 COOLDOWN_SECONDS = 6     # minimum gap between its lines (wake word / Enter skip this)
 REPLY_CHANCE = 0.85      # after the cooldown, chance it considers talking at a pause
 IDLE_TALK_SECONDS = 30   # if you're quiet this long and the game changed, it may talk on its own
+# The longer it's been quiet, the lower the bar (specs/presence-pacing.md). 0 / False = off.
+CHECK_IN_SECONDS = 120       # after this long without a word, it says something small
+REFLECT_EVERY_SECONDS = 360  # about this often, in a calm moment: a feeling, pattern or callback
+REACT_TO_BIG_MOMENTS = True  # a few words when the eyes see a death, win, boss or big surprise
+REACT_WINDOW_SECONDS = 8     # a big moment older than this is too late to react to
 MAX_SENTENCES = 2        # hard cap on reply length
 
 # --- Brain (Claude) -------------------------------------------------------

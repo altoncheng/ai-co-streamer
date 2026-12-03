@@ -178,6 +178,127 @@ def test_asked_cue_answers_but_may_pass():
     assert "answer him" in CUES["asked"] and "(pass)" in CUES["asked"]
 
 
+# --- presence pacing: specs/presence-pacing.md --------------------------------
+
+def test_split_big_moment():
+    from cohost.banter import split_big
+    assert split_big("! Player dies to the boss.") == ("Player dies to the boss.", True)
+    assert split_big("!Boss appears") == ("Boss appears", True)
+    assert split_big("Player walks along a path.") == ("Player walks along a path.", False)
+    assert split_big("He says hi! Then leaves.") == ("He says hi! Then leaves.", False)
+
+
+def test_policy_react_when_free():
+    p = make_policy(cooldown_seconds=6)
+    assert p.should_react(now=105, moment_at=100)
+
+
+def test_policy_react_not_during_cooldown_or_muted():
+    p = make_policy(cooldown_seconds=6)
+    p.mark_replied(now=100)
+    assert not p.should_react(now=103, moment_at=102)
+    assert p.should_react(now=107, moment_at=102)
+    p.muted = True
+    assert not p.should_react(now=200, moment_at=199)
+
+
+def test_policy_react_window():
+    p = make_policy(react_window=8)
+    assert p.should_react(now=108, moment_at=100)
+    assert not p.should_react(now=109, moment_at=100)
+
+
+def test_policy_idle_cue_check_in():
+    p = make_policy(check_in_seconds=120, started=0)
+    p.mark_replied(now=100)
+    assert p.idle_cue(now=219) == "idle"
+    assert p.idle_cue(now=220) == "checkin"
+    fresh = make_policy(check_in_seconds=120, started=1000)
+    assert fresh.idle_cue(now=1100) == "idle"  # counts from the stream start
+    assert fresh.idle_cue(now=1120) == "checkin"
+
+
+def test_policy_idle_cue_reflect():
+    p = make_policy(check_in_seconds=120, reflect_seconds=360, started=0)
+    p.mark_replied(now=300)
+    assert p.idle_cue(now=359) == "idle"
+    assert p.idle_cue(now=360) == "reflect"  # beats check-in and idle
+    p.mark_reflected(now=400)
+    p.mark_replied(now=400)
+    assert p.idle_cue(now=450) == "idle"
+    assert p.idle_cue(now=759) == "checkin"
+    assert p.idle_cue(now=760) == "reflect"
+
+
+def test_reflect_pass_lets_check_in_through():
+    # A passed reflection mustn't block check-ins until one is finally spoken.
+    p = make_policy(check_in_seconds=120, reflect_seconds=360, reflect_retry=90, started=0)
+    assert p.start_idle(now=400) == "reflect"  # passes: mark_reflected not called
+    assert p.start_idle(now=430) == "checkin"
+    assert p.start_idle(now=489) == "checkin"
+    assert p.start_idle(now=490) == "reflect"  # retry
+
+
+def test_spoken_reflection_resets_timer():
+    p = make_policy(reflect_seconds=360, reflect_retry=90, started=0)
+    assert p.start_idle(now=400) == "reflect"
+    p.mark_reflected(now=405)
+    assert p.start_idle(now=600) == "idle"
+    assert p.start_idle(now=765) == "reflect"
+
+
+def test_react_counts_as_idle_try():
+    # Otherwise a passed reaction lets the same big moment's screen line start an idle turn.
+    p = make_policy(idle_seconds=30)
+    p.start_react(now=100)
+    assert p.idle_since == 100
+    assert not p.should_idle_talk(now=110, last_heard=0, new_screen=True)
+
+
+def test_big_moment_handoff():
+    from cohost.banter import BigMoment
+    p = make_policy(cooldown_seconds=6, react_window=8)
+    b = BigMoment()
+    assert not b.take(now=100, policy=p)  # nothing seen
+    p.mark_replied(now=100)
+    b.mark(now=101)
+    assert not b.take(now=103, policy=p)  # cooldown: kept
+    assert b.take(now=106, policy=p)      # fresh and free: react
+    assert not b.take(now=107, policy=p)  # taken once
+    b.mark(now=200)
+    assert not b.take(now=209, policy=p)  # too old: dropped
+    assert not b.take(now=209, policy=p)
+
+
+def test_policy_idle_cue_off():
+    p = make_policy(check_in_seconds=0, reflect_seconds=0, started=0)
+    assert p.idle_cue(now=10_000) == "idle"
+
+
+def test_presence_cues_allow_pass():
+    from cohost.banter import CUES
+    for cue in ["react", "checkin", "reflect"]:
+        assert "(pass)" in CUES[cue], cue
+    assert "never invent" in CUES["reflect"].lower()
+
+
+def test_eyes_bang_same_is_still_same():
+    from types import SimpleNamespace
+
+    from cohost.brain import Brain
+    b = Brain.__new__(Brain)  # no client: _call is replaced below
+    b.game, b.eyes_model = None, "m"
+    for reply, expected in [("!same", None), ("! Same.", None), ("! Boss appears.", "! Boss appears.")]:
+        b._call = lambda *a, r=reply, **k: SimpleNamespace(
+            content=[SimpleNamespace(type="text", text=r)])
+        assert b.describe_screen(b"jpeg", "") == expected, reply
+
+
+def test_eyes_prompt_marks_big_moments():
+    from cohost.brain import EYES_PROMPT
+    assert '"!"' in EYES_PROMPT
+
+
 def test_idle_waits_after_staying_quiet():
     # A pass doesn't count as a reply; it must still stop it asking again every loop.
     p = make_policy(idle_seconds=12)

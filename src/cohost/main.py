@@ -272,7 +272,8 @@ def main() -> None:
                 if policy.should_reply(now, latest, random.random()):
                     start_talking("direct" if policy.heard_wake_word(latest) else "reply")
             elif policy.should_idle_talk(now, last_heard,
-                                         transcript.has_screen_since(policy.last_reply)):
+                                         transcript.has_screen_since(policy.idle_since)):
+                policy.mark_idle_try(now)
                 start_talking("idle")
 
     except KeyboardInterrupt:

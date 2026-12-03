@@ -82,7 +82,7 @@ Saying "Gremlin" makes it answer right away. A question or "you" counts too: it 
 - It's told to record only stream-safe things (no health, family, money, addresses, private names).
 - **Per game:** at startup it reads which game you're playing from OBS's game capture (or `GAME` in `settings_local.py`) and loads `games/<game>.md`: where you are, your party/choices, what you're stuck on, and whether you want tips. On quit it updates that file too. Edit it by hand any time, e.g. write "okay with small tips" under *Hints*.
 - **No spoilers, no backseating:** it only talks about what you've reached on stream, and only gives advice when you ask (smallest hint first).
-- **How it "remembers":** Claude itself keeps nothing between calls. Every line it says is sent with the persona, the loaded memories, the game notes, the stream summary, the key moments and the last few minutes of talk. The parts that don't change every call are cached, so resending them is cheap.
+- **How it "remembers":** Claude itself keeps nothing between calls. Every line it says is sent with the persona, the character sheet, the loaded memories, the game notes, the stream summary, the key moments and the last few minutes of talk. The parts that don't change every call are cached, so resending them is cheap.
 
 ## Tuning
 
@@ -100,11 +100,14 @@ Defaults are in `settings.py`. Put your own values in `settings_local.py` so the
 | `MODEL` | `claude-opus-5-5` is wittier, slower, ~20-40x the cost |
 | `SPEND_CAP_DOLLARS` | hard stop per session (default $1) |
 
-The personality lives in `persona.md`, made from `persona.example.md` on first run. It's gitignored, so your tuned version stays on your computer. Editing it changes more than any setting.
+The personality lives in two files, both made from an example on first run and gitignored, so your versions stay on your computer:
+
+- `persona.md` (from `persona.example.md`): *how* it talks and behaves. Editing it changes more than any setting.
+- `character.md` (from `character.example.md`): *who* it is: where it "lives", how it knows you, its tastes, a harmless flaw, something it wants. It's openly an AI with a life, not a pretend human. New things it says about itself on stream are saved as `self` memories, so it stays consistent; the sheet itself only changes when you edit it. Set `CHARACTER_FILE = ""` to go without one.
 
 ## What stays on your computer
 
-These are gitignored and never go to GitHub: `.env` (keys), `settings_local.py`, `persona.md`, `memories.md`, `games/`, `logs/`, `memory_backups/`. Each has a committed starting point (`.env.example`, `settings_local.example.py`, `persona.example.md`, `memories.example.md`). They don't sync between computers either; copy them by hand if you want the same personality on both.
+These are gitignored and never go to GitHub: `.env` (keys), `settings_local.py`, `persona.md`, `character.md`, `memories.md`, `games/`, `logs/`, `memory_backups/`. Each has a committed starting point (`.env.example`, `settings_local.example.py`, `persona.example.md`, `character.example.md`, `memories.example.md`). They don't sync between computers either; copy them by hand if you want the same personality on both.
 
 ## Cost and speed
 
@@ -124,7 +127,7 @@ Everything you said, everything it said, and every screen description go to `log
 
 - `check.bat` (Windows) runs lint and tests. CI runs the same on every push.
 - Turn on the pre-commit hook once per clone: `git config core.hooksPath .githooks`. It blocks commits that include private files or an API key, or that fail lint or tests.
-- `run.bat eval` checks when the co-host chooses to talk, using a fixed set of situations (costs under a cent). Run it before and after editing `persona.md`.
+- `run.bat eval` checks when the co-host chooses to talk, using a fixed set of situations (costs under a cent). Run it before and after editing `persona.md` or `character.md`; read its answers to questions about itself against your character sheet.
 - How changes get checked: the "Checking work" section of `AGENTS.md`. Every change goes through a branch and a pull request (template in `.github/`); `main` is protected.
 
 Specs are in `specs/`. Pure logic is in `src/cohost/banter.py` and unit-tested; the audio, screen and API code was tested end to end on the Mac with recorded speech and a fake API.

@@ -87,3 +87,38 @@ def test_memory_level_rich_and_single_override(tmp_path):
     s = load_settings(tmp_path, 'MEMORY_SIZE = "rich"\nKEY_MOMENTS = 99\n')
     assert (s.MEMORY_SECONDS, s.SUMMARY_WORDS, s.LONG_TERM_WORDS) == (900, 800, 1500)
     assert s.KEY_MOMENTS == 99
+
+
+# --- character sheet (specs/character.md) ----------------------------------
+
+def test_persona_example_has_character_rules():
+    text = (ROOT / "persona.example.md").read_text(encoding="utf-8").lower()
+    assert "share something of your own" in text
+    assert "never contradict" in text
+
+
+def test_character_example_has_sections():
+    text = (ROOT / "character.example.md").read_text(encoding="utf-8")
+    for section in ("Who you are", "Your world", "You and the streamer", "Tastes and opinions",
+                    "A flaw", "Something you want", "Running bits", "What you're not"):
+        assert section in text
+    assert len(text.split()) < 450
+
+
+def test_character_file_is_gitignored():
+    assert "/character.md" in (ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()
+
+
+def test_load_character(tmp_path):
+    from cohost.localfiles import load_character
+    example = tmp_path / "character.example.md"
+    example.write_text("You are {name}.", encoding="utf-8")
+    assert load_character(tmp_path / "character.md", example, "Bolt") == "You are Bolt."
+    assert (tmp_path / "character.md").exists()
+    assert load_character(tmp_path / "none.md", tmp_path / "missing.md", "Bolt") == ""
+
+
+def test_pre_commit_hook_blocks_private_files():
+    hook = (ROOT / ".githooks" / "pre-commit").read_text(encoding="utf-8")
+    for pattern in (r"^persona\.md$", r"^character\.md$"):
+        assert pattern in hook

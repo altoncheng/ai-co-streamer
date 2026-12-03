@@ -1,6 +1,6 @@
 # Spec: Character
 
-- **Status:** Draft
+- **Status:** Implemented
 - **Date:** 2026-12-03
 
 ## Why
@@ -9,10 +9,10 @@ The persona says *how* the co-host talks, but barely *who* it is ("a friendly li
 
 ## What
 
-- **A character sheet:** `character.md`, next to `persona.md`. It's personal and gitignored, made from `character.example.md` on first run like the persona. It's loaded into the system prompt under `# Who you are`, after the persona and before memories, and stays fixed all stream, so it's cached and costs almost nothing per line. Sections:
+- **A character sheet:** `character.md`, next to `persona.md`. It's personal and gitignored, made from `character.example.md` on first run like the persona. It's loaded into the system prompt under `# Your character sheet`, *before* the persona (then `# How you act on stream`). Who it is comes first so the persona's rules on when to speak and how to reply come last and win: in the talk eval, a sheet placed after the persona made it narrate its reasoning and pulled ordinary lines toward its own bits. It stays fixed all stream, so it's cached and costs almost nothing per line. Sections:
   - **Who you are:** one short paragraph, the seed identity.
   - **Your world:** where it lives, what its days are like when he isn't streaming. An AI's life, not a human one.
-  - **You and him:** how they met, what it thinks of him.
+  - **You and the streamer:** how they met, what it thinks of him.
   - **Tastes and opinions:** games, genres, music, food it can't eat; a few strong opinions it'll defend.
   - **A flaw:** one harmless, recurring weakness.
   - **Something you want:** a small goal or dream it brings up now and then.
@@ -35,11 +35,11 @@ The persona says *how* the co-host talks, but barely *who* it is ("a friendly li
 
 ## Acceptance criteria
 
-- [ ] `character.md` is created from the example if missing, is gitignored, and is added to the system prompt under `# Who you are` between persona and memories.
-- [ ] A missing or empty character file adds nothing.
-- [ ] `self` is a valid memory kind, fades like `insight`, and the end-of-stream prompt asks for new self-facts not already in the sheet or saved memories.
-- [ ] The example persona has the share-and-hand-back and don't-contradict rules.
-- [ ] The talk eval has "asked about itself" cases.
+- [x] `character.md` is created from the example if missing, is gitignored, and is added to the system prompt under `# Your character sheet`, before the persona and memories.
+- [x] A missing or empty character file adds nothing.
+- [x] `self` is a valid memory kind, fades like `insight`, and the end-of-stream prompt asks for new self-facts not already in the sheet or saved memories.
+- [x] The example persona has the share-and-hand-back and don't-contradict rules.
+- [x] The talk eval has "asked about itself" cases.
 
 ## Test mapping
 
@@ -47,10 +47,11 @@ The persona says *how* the co-host talks, but barely *who* it is ("a friendly li
 |---|---|
 | Loaded in the system prompt | `tests/test_game.py::test_system_includes_character` |
 | Missing or empty file | `tests/test_game.py::test_system_without_character` |
-| `self` memories | `tests/test_memstore.py::test_self_kind_*` |
+| `self` memories | `tests/test_memstore.py::test_self_kind_parses`, `test_self_kind_fades_like_insight` |
 | Remember prompt | `tests/test_memstore.py::test_remember_prompt_asks_for_self` |
-| Persona example | `tests/test_localfiles.py::test_persona_example_has_character_rules` |
+| Persona example | `tests/test_local_files.py::test_persona_example_has_character_rules` |
+| Example sheet, gitignore, loading | `tests/test_local_files.py::test_character_example_has_sections`, `test_character_file_is_gitignored`, `test_load_character` |
 
 ## Open questions
 
-- The user's own character: draft offered in chat; their call on every detail.
+- None. The user's own sheet is in their private `character.md`.

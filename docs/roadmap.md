@@ -30,6 +30,7 @@ Built (need live testing):
 - **Clip it:** "clip that" saves OBS's replay buffer. `specs/clip-markers.md`.
 - **Outdated memories:** the end-of-stream call can mark old memories as no longer true. `specs/outdated-memories.md`.
 - **Answer when asked:** questions and "you" lines get an answer without the wake word. `specs/answer-when-asked.md`.
+- **Character:** a private character sheet (who it is, its world, tastes, a flaw) and `self` memories for what it says about itself. `specs/character.md`.
 - **Presence pacing:** short reactions to big moments, a check-in after 2 quiet minutes, a reflective line every ~6 minutes. `specs/presence-pacing.md`.
 
 Not yet:

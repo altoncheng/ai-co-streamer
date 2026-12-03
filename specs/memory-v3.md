@@ -45,7 +45,7 @@ Estimates; measured cost replaces them after a few streams (the spend line alrea
 
 - A new file, `memories.md` (replaces `memory.md`) (gitignored, hand-editable), with one memory per line:
   `- 2026-12-01 · event · FFT · imp 8 · emo 9 · Beat the boss after six tries; chat clipped the yell.`
-  Types: event, decision, promise, joke, preference, insight. Game is optional. A line can be marked `pinned`.
+  Types: event, decision, promise, joke, preference, insight, stream, self (`self`: things the co-host said about itself, `specs/character.md`). Game is optional. A line can be marked `pinned`.
 - **At quit:** key moments with importance 7+ are promoted directly; one call adds anything else worth keeping (jokes, preferences, promises) plus a one-line `stream` entry for the day. New memories are **appended**. Existing lines are never rewritten by the model; near-duplicates are merged into one stronger entry.
 - **At startup:** every memory gets a score from importance, emotion, recency (fades with age, half-life `MEMORY_HALF_LIFE_DAYS`, default 30; insights fade 4x slower) and a boost if it's about the game being played. The top memories that fit the level's word budget go into the system prompt, plus all pinned ones. The rest stay on disk.
 - **Reflections:** every `REFLECT_EVERY_STREAMS` streams (default 5, 0 = off), one call reads recent memories and writes a few `insight` memories that predict behavior ("rushes bosses without healing", "goes quiet when stuck, not when bored"). Insights score high and outlast the events behind them.

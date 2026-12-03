@@ -14,13 +14,14 @@ from dataclasses import dataclass, field, replace
 from datetime import date as Date
 from pathlib import Path
 
-KINDS = ("event", "decision", "promise", "joke", "preference", "insight", "stream")
+KINDS = ("event", "decision", "promise", "joke", "preference", "insight", "stream", "self")
 SEP = " · "
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 _IMP = re.compile(r"imp\s*(\d+)", re.IGNORECASE)
 _EMO = re.compile(r"emo\s*(\d+)", re.IGNORECASE)
 _GAME_BOOST = 0.25
-_INSIGHT_FADE = 4  # insights fade this many times slower than events
+_INSIGHT_FADE = 4  # insights and self-facts fade this many times slower than events
+_SLOW_KINDS = ("insight", "self")
 
 
 @dataclass
@@ -111,7 +112,7 @@ def score(m: Memory, today: Date, game: str | None, half_life: float) -> float:
             age = max(0, (today - Date.fromisoformat(m.date)).days)
         except ValueError:
             age = 0
-    life = half_life * (_INSIGHT_FADE if m.kind == "insight" else 1)
+    life = half_life * (_INSIGHT_FADE if m.kind in _SLOW_KINDS else 1)
     s = base * 0.5 ** (age / life)
     if game and m.game and m.game.lower() == game.lower():
         s += _GAME_BOOST

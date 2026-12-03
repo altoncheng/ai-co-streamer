@@ -53,13 +53,16 @@ REMEMBER_PROMPT = """You keep the long-term memory of a live-stream AI co-host c
 The stream just ended. Write the NEW memories worth keeping from it.
 
 """ + LABELS + """
-Types: event, decision, promise, joke, preference, stream.
+Types: event, decision, promise, joke, preference, stream, self.
 
 Rules:
 - Always include exactly one `stream` line: one sentence on what today's stream was.
 - Add running jokes and nicknames, promises (new, kept or broken), his preferences and \
 opinions, and big moments, but only if they're not already in the saved memories you're \
 given. Those are already kept; don't repeat them.
+- `self`: new things {name} said about itself on stream (an opinion, a taste, a bit of its \
+world or a running bit of its own), written like "{name} thinks fog in games is cheating". \
+Only if it's not already in its character sheet or the saved memories. Not what he said.
 - Only record stream-safe material: no health, family details, addresses, money, \
 relationships, or names of private people. If unsure, leave it out.
 - At most 8 lines.
@@ -96,9 +99,11 @@ outdated.
 
 class Brain:
     def __init__(self, persona: str, model: str, effort: str, name: str,
-                 max_sentences: int, spend: SpendTracker, eyes_model: str):
+                 max_sentences: int, spend: SpendTracker, eyes_model: str,
+                 character: str = ""):
         self.client = anthropic.Anthropic(timeout=15.0, max_retries=1)
         self.persona = persona
+        self.character = character
         self.model = model
         self.eyes_model = eyes_model
         self.effort = effort
@@ -113,7 +118,7 @@ class Brain:
                              game_notes: str = "") -> None:
         """Called once at startup; stays fixed all stream so the prefix stays cacheable."""
         self.game = game
-        self.system = build_system(self.persona, memory, game, game_notes)
+        self.system = build_system(self.persona, memory, game, game_notes, self.character)
 
     def next_line(self, transcript: str, cue: str, earlier: str = "",
                   moments: str = "") -> str | None:
@@ -207,7 +212,9 @@ class Brain:
     def remember(self, saved: str, summary: str, moments: str, recent: str,
                  date: str) -> str | None:
         """End of stream: new long-term memory lines (raw; memstore.parse_lines reads them)."""
-        content = (f"Today's date: {date}\n\n<saved_memories>\n{saved or '(none)'}\n"
+        content = (f"<character_sheet>\n{self.character.strip() or '(none)'}\n"
+                   f"</character_sheet>\n\nToday's date: {date}\n\n<saved_memories>\n"
+                   f"{saved or '(none)'}\n"
                    f"</saved_memories>\n\n<this_stream_summary>\n{summary or '(none)'}\n"
                    f"</this_stream_summary>\n\n<key_moments>\n{moments or '(none)'}\n"
                    f"</key_moments>\n\n<last_minutes_transcript>\n{recent}\n"
